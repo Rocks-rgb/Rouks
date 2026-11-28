@@ -16,8 +16,8 @@ const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
 const ALLOWED_MODELS = new Set([
-  'llama-3.1-8b-instant',
-  'llama-3.3-70b-versatile'
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b'
 ])
 
 const SYSTEM_MESSAGE = {

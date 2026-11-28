@@ -14,10 +14,10 @@ const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
-// ✅ الموديلات الجديدة اللي Groq طلبت استخدامها
+// تمت إعادة الموديلات المستقرة والمؤكدة
 const ALLOWED_MODELS = new Set([
-  'openai/gpt-oss-20b',
-  'openai/gpt-oss-120b'
+  'llama-3.1-8b-instant',
+  'llama-3.3-70b-versatile'
 ])
 
 const SYSTEM_MESSAGE = {
@@ -58,6 +58,7 @@ function isValidPin(pin) {
   return /^[0-9]{4}$/.test(pin)
 }
 
+// 🚨 هنا تم إصلاح المشكلة: كشف الخطأ الحقيقي بدلاً من "رد فارغ"
 async function postJson(path, payload, timeoutMs = 60000) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
@@ -78,9 +79,15 @@ async function postJson(path, payload, timeoutMs = 60000) {
       catch { throw new Error('استجابة الخادم غير صالحة') }
     }
 
+    // إذا أرجع الخادم خطأ مخفي (حتى لو كان 200 OK)، نكشفه هنا
+    if (data.error) {
+      const msg = data.error.message || data.error;
+      throw new Error(typeof msg === 'string' ? msg : 'خطأ غير معروف من الذكاء الاصطناعي');
+    }
+
     if (!response.ok) {
-      const msg = data?.error?.message || data?.error || data?.errors?.[0]?.message
-      throw new Error(typeof msg === 'string' ? msg.slice(0, 200) : `خطأ HTTP ${response.status}`)
+      const msg = data?.errors?.[0]?.message || `خطأ HTTP ${response.status}`;
+      throw new Error(msg);
     }
     return data
   } catch (error) {
@@ -218,8 +225,8 @@ async function renderChat() {
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <select id="model-select" style="background:#1e40af;color:white;border:1px solid #3b82f6;padding:6px 10px;border-radius:8px;font-size:12px;outline:none;">
-            <option value="openai/gpt-oss-20b">⚡ خفيف</option>
-            <option value="openai/gpt-oss-120b" selected>🧠 ذكي</option>
+            <option value="llama-3.1-8b-instant">⚡ خفيف</option>
+            <option value="llama-3.3-70b-versatile" selected>🧠 ذكي</option>
           </select>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
@@ -322,12 +329,12 @@ async function renderChat() {
 
     try {
       const data = await postJson('/api/groq', {
-        model: ALLOWED_MODELS.has(modelSelect.value) ? modelSelect.value : 'openai/gpt-oss-120b',
+        model: ALLOWED_MODELS.has(modelSelect.value) ? modelSelect.value : 'llama-3.3-70b-versatile',
         messages: payloadMsgs
       })
       typing.remove()
       const reply = data?.choices?.[0]?.message?.content
-      if (!reply) throw new Error('رد فارغ من الخادم')
+      if (!reply) throw new Error('رد فارغ من الذكاء الاصطناعي')
       
       addMessageUI('assistant', reply)
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })

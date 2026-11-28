@@ -1,7 +1,6 @@
 import './style.css'
 import { db } from './db/index.js'
 import { hashPin, verifyPin } from './auth.js'
-// استيراد مكتبات التنسيق والحماية من CDN (مجانية ومفتوحة المصدر)
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -15,6 +14,7 @@ const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
+// ✅ الموديلات الجديدة اللي Groq طلبت استخدامها
 const ALLOWED_MODELS = new Set([
   'openai/gpt-oss-20b',
   'openai/gpt-oss-120b'
@@ -25,7 +25,6 @@ const SYSTEM_MESSAGE = {
   content: 'أنت مساعد شخصي اسمك Rouks. تتحدث بالعربية السودانية البسيطة. إجابتك واضحة ومباشرة ومفيدة.'
 }
 
-// إضافة ستايلات لـ Markdown عشان الأكواد تظهر بشكل نظيف
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
   .markdown-content pre { background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 8px; overflow-x: auto; direction: ltr; text-align: left; margin: 8px 0; font-size: 14px; }
@@ -219,8 +218,8 @@ async function renderChat() {
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <select id="model-select" style="background:#1e40af;color:white;border:1px solid #3b82f6;padding:6px 10px;border-radius:8px;font-size:12px;outline:none;">
-            <option value="llama-3.1-8b-instant">⚡ خفيف</option>
-            <option value="llama-3.3-70b-versatile" selected>🧠 ذكي</option>
+            <option value="openai/gpt-oss-20b">⚡ خفيف</option>
+            <option value="openai/gpt-oss-120b" selected>🧠 ذكي</option>
           </select>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
@@ -252,18 +251,16 @@ async function renderChat() {
   let isBusy = false
   let chatHistory = [SYSTEM_MESSAGE]
 
-  // الدالة المحدثة لعرض الرسائل (تنسيق Markdown للـ AI، ونص عادي للمستخدم)
   const addMessageUI = (role, text) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = role === 'user' ? style.userBubble : style.aiBubble
     
     if (role === 'user') {
-      bubble.textContent = String(text) // رسائل المستخدم كنص عادي (آمن)
+      bubble.textContent = String(text)
     } else {
-      // رسائل الذكاء الاصطناعي: تحويل Markdown إلى HTML ثم تنقيته بـ DOMPurify
       bubble.classList.add('markdown-content')
       const rawHtml = marked.parse(String(text))
-      const cleanHtml = DOMPurify.sanitize(rawHtml) // حماية من هجمات XSS
+      const cleanHtml = DOMPurify.sanitize(rawHtml)
       bubble.innerHTML = cleanHtml
     }
     
@@ -325,7 +322,7 @@ async function renderChat() {
 
     try {
       const data = await postJson('/api/groq', {
-        model: ALLOWED_MODELS.has(modelSelect.value) ? modelSelect.value : 'llama-3.3-70b-versatile',
+        model: ALLOWED_MODELS.has(modelSelect.value) ? modelSelect.value : 'openai/gpt-oss-120b',
         messages: payloadMsgs
       })
       typing.remove()
@@ -411,4 +408,4 @@ try {
   else renderSetup()
 } catch {
   app.textContent = 'التطبيق يتطلب تفعيل التخزين المحلي.'
-}
+  }

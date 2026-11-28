@@ -14,7 +14,6 @@ const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
-// تمت إعادة الموديلات المستقرة والمؤكدة
 const ALLOWED_MODELS = new Set([
   'llama-3.1-8b-instant',
   'llama-3.3-70b-versatile'
@@ -35,7 +34,6 @@ mdStyles.textContent = `
   .markdown-content ul, .markdown-content ol { padding-right: 20px; margin: 0 0 8px 0; }
   .markdown-content li { margin-bottom: 4px; }
   .markdown-content strong { font-weight: 700; }
-  .markdown-content h1, .markdown-content h2, .markdown-content h3 { margin: 12px 0 8px 0; font-weight: bold; }
 `
 document.head.appendChild(mdStyles)
 
@@ -58,7 +56,6 @@ function isValidPin(pin) {
   return /^[0-9]{4}$/.test(pin)
 }
 
-// 🚨 هنا تم إصلاح المشكلة: كشف الخطأ الحقيقي بدلاً من "رد فارغ"
 async function postJson(path, payload, timeoutMs = 60000) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
@@ -79,7 +76,6 @@ async function postJson(path, payload, timeoutMs = 60000) {
       catch { throw new Error('استجابة الخادم غير صالحة') }
     }
 
-    // إذا أرجع الخادم خطأ مخفي (حتى لو كان 200 OK)، نكشفه هنا
     if (data.error) {
       const msg = data.error.message || data.error;
       throw new Error(typeof msg === 'string' ? msg : 'خطأ غير معروف من الذكاء الاصطناعي');
@@ -232,7 +228,7 @@ async function renderChat() {
         </div>
       </header>
       <main id="chat-box" style="${style.chatBox}">
-        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks. جرب تسألني عن كود برمجي أو أي حاجة عشان تشوف التنسيق الجديد.</div>
+        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks.</div>
       </main>
       <div style="${style.inputArea}">
         <button id="clear-btn" style="${style.toolBtn}">🗑️</button>
@@ -298,7 +294,8 @@ async function renderChat() {
   if (oldMsgs.length) {
     chatBox.replaceChildren()
     oldMsgs.forEach(m => addMessageUI(m.role, m.content))
-    chatHistory = [SYSTEM_MESSAGE, ...oldMsgs.slice(-MAX_CONTEXT_MESSAGES)]
+    // تحميل الرسائل القديمة مع التأكد من إزالة أي حقول إضافية
+    chatHistory = [SYSTEM_MESSAGE, ...oldMsgs.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content }))]
   }
 
   clearBtn.addEventListener('click', async () => {
@@ -321,9 +318,10 @@ async function renderChat() {
     setBusy(true); addMessageUI('user', text); await saveMessage('user', text); input.value = ''
     const typing = showTyping()
 
+    // 🚨 التعديل الأهم: تنظيف الرسائل من أي حقول إضافية قبل إرسالها
     const payloadMsgs = [
       SYSTEM_MESSAGE,
-      ...chatHistory.slice(-MAX_CONTEXT_MESSAGES),
+      ...chatHistory.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),
       { role: 'user', content: text }
     ]
 
@@ -415,4 +413,4 @@ try {
   else renderSetup()
 } catch {
   app.textContent = 'التطبيق يتطلب تفعيل التخزين المحلي.'
-  }
+}

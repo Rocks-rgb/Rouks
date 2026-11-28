@@ -2,8 +2,8 @@ import './style.css'
 import { db } from './db/index.js'
 import { hashPin, verifyPin } from './auth.js'
 // استيراد مكتبات التنسيق والحماية من CDN (مجانية ومفتوحة المصدر)
-import { marked } from 'https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js'
-import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify/dist/purify.es.mjs'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 
 const app = document.getElementById('app')
 if (!app) throw new Error('Critical: #app element not found')

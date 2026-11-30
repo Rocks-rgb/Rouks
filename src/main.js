@@ -16,7 +16,8 @@ const MAX_DISPLAYED_MESSAGES = 50
 
 const ALLOWED_MODELS = new Set([
   'llama-3.1-8b-instant',
-  'llama-3.3-70b-versatile'
+  'llama-3.3-70b-versatile',
+  'qwen'
 ])
 
 const SYSTEM_MESSAGE = {
@@ -52,9 +53,7 @@ const style = {
   logoutBtn: 'background:#1e40af;color:white;border:1px solid #3b82f6;border-radius:8px;padding:6px 8px;cursor:pointer;font-size:12px;'
 }
 
-function isValidPin(pin) {
-  return /^[0-9]{4}$/.test(pin)
-}
+function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
 
 async function postJson(path, payload, timeoutMs = 60000) {
   const controller = new AbortController()
@@ -70,7 +69,6 @@ async function postJson(path, payload, timeoutMs = 60000) {
 
     const text = await response.text()
     let data = {}
-    
     if (text) {
       try { data = JSON.parse(text) } 
       catch { throw new Error('استجابة الخادم غير صالحة') }
@@ -78,20 +76,15 @@ async function postJson(path, payload, timeoutMs = 60000) {
 
     if (data.error) {
       const msg = data.error.message || data.error;
-      throw new Error(typeof msg === 'string' ? msg : 'خطأ غير معروف من الذكاء الاصطناعي');
+      throw new Error(typeof msg === 'string' ? msg : 'خطأ غير معروف');
     }
-
-    if (!response.ok) {
-      const msg = data?.errors?.[0]?.message || `خطأ HTTP ${response.status}`;
-      throw new Error(msg);
-    }
+    if (!response.ok) throw new Error(`خطأ HTTP ${response.status}`);
+    
     return data
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالخادم')
     throw error
-  } finally {
-    clearTimeout(timeoutId)
-  }
+  } finally { clearTimeout(timeoutId) }
 }
 
 function renderLogin() {
@@ -130,13 +123,10 @@ function renderSetup() {
 
   async function doSetup() {
     const pin = pinInput.value
-    if (!isValidPin(pin)) {
-      setupError.textContent = 'يجب إدخال 4 أرقام بالضبط'; setupError.style.display = 'block'; return
-    }
+    if (!isValidPin(pin)) { setupError.textContent = 'يجب إدخال 4 أرقام'; setupError.style.display = 'block'; return }
     setupBtn.disabled = true; setupError.style.display = 'none'
     try {
       const hashed = await hashPin(pin)
-      if (!hashed) throw new Error('Hash failed')
       localStorage.setItem('rouks_pin_hash', hashed)
       localStorage.removeItem('login_attempts'); localStorage.removeItem('lockout_until')
       await renderChat()
@@ -145,9 +135,7 @@ function renderSetup() {
     } finally { setupBtn.disabled = false }
   }
   setupBtn.addEventListener('click', doSetup)
-  pinInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); doSetup() }
-  })
+  pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSetup() } })
 }
 
 async function handleLogin() {
@@ -165,9 +153,7 @@ async function handleLogin() {
     errMsg.textContent = `محظور مؤقتاً. حاول بعد ${mins} دقيقة.`; errMsg.style.display = 'block'; return
   }
 
-  if (!isValidPin(pin)) {
-    errMsg.textContent = 'أدخل 4 أرقام.'; errMsg.style.display = 'block'; return
-  }
+  if (!isValidPin(pin)) { errMsg.textContent = 'أدخل 4 أرقام.'; errMsg.style.display = 'block'; return }
 
   loginBtn.disabled = true; errMsg.style.display = 'none'
   try {
@@ -223,6 +209,7 @@ async function renderChat() {
           <select id="model-select" style="background:#1e40af;color:white;border:1px solid #3b82f6;padding:6px 10px;border-radius:8px;font-size:12px;outline:none;">
             <option value="llama-3.1-8b-instant">⚡ خفيف</option>
             <option value="llama-3.3-70b-versatile" selected>🧠 ذكي</option>
+            <option value="qwen">💻 برمجة</option>
           </select>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
@@ -257,16 +244,12 @@ async function renderChat() {
   const addMessageUI = (role, text) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = role === 'user' ? style.userBubble : style.aiBubble
-    
     if (role === 'user') {
       bubble.textContent = String(text)
     } else {
       bubble.classList.add('markdown-content')
-      const rawHtml = marked.parse(String(text))
-      const cleanHtml = DOMPurify.sanitize(rawHtml)
-      bubble.innerHTML = cleanHtml
+      bubble.innerHTML = DOMPurify.sanitize(marked.parse(String(text)))
     }
-    
     chatBox.appendChild(bubble)
     chatBox.scrollTop = chatBox.scrollHeight
   }
@@ -293,9 +276,11 @@ async function renderChat() {
   const oldMsgs = await loadMessages()
   if (oldMsgs.length) {
     chatBox.replaceChildren()
-    oldMsgs.forEach(m => addMessageUI(m.role, m.content))
-    // تحميل الرسائل القديمة مع التأكد من إزالة أي حقول إضافية
-    chatHistory = [SYSTEM_MESSAGE, ...oldMsgs.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content }))]
+    // تنظيف الرسائل القديمة من أي حقول إضافية قبل العرض أو الإرسال
+    oldMsgs.forEach(m => {
+        addMessageUI(m.role, m.content)
+        chatHistory.push({ role: m.role, content: m.content })
+    })
   }
 
   clearBtn.addEventListener('click', async () => {
@@ -318,7 +303,7 @@ async function renderChat() {
     setBusy(true); addMessageUI('user', text); await saveMessage('user', text); input.value = ''
     const typing = showTyping()
 
-    // 🚨 التعديل الأهم: تنظيف الرسائل من أي حقول إضافية قبل إرسالها
+    // تنظيف الرسائل من createdAt قبل إرسالها
     const payloadMsgs = [
       SYSTEM_MESSAGE,
       ...chatHistory.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),
@@ -326,22 +311,28 @@ async function renderChat() {
     ]
 
     try {
-      const data = await postJson('/api/groq', {
-        model: ALLOWED_MODELS.has(modelSelect.value) ? modelSelect.value : 'llama-3.3-70b-versatile',
-        messages: payloadMsgs
-      })
-      typing.remove()
-      const reply = data?.choices?.[0]?.message?.content
-      if (!reply) throw new Error('رد فارغ من الذكاء الاصطناعي')
+      let endpoint = '/api/groq';
+      let requestPayload = { model: modelSelect.value, messages: payloadMsgs };
+
+      if (modelSelect.value === 'qwen') {
+        endpoint = '/api/qwen';
+        requestPayload = { messages: payloadMsgs };
+      }
+
+      const data = await postJson(endpoint, requestPayload);
+      typing.remove();
       
-      addMessageUI('assistant', reply)
-      chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
-      await saveMessage('assistant', reply)
+      const reply = data?.choices?.[0]?.message?.content;
+      if (!reply) throw new Error('رد فارغ من الخادم');
+      
+      addMessageUI('assistant', reply);
+      chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+      await saveMessage('assistant', reply);
     } catch (err) {
-      typing.remove()
-      addMessageUI('assistant', `❌ خطأ: ${err.message}`)
+      typing.remove();
+      addMessageUI('assistant', `❌ خطأ: ${err.message}`);
     } finally {
-      setBusy(false); input.focus()
+      setBusy(false); input.focus();
     }
   }
 
@@ -378,7 +369,7 @@ async function renderChat() {
       const b64 = data?.result?.image
 
       if (data?.success !== true || !b64) throw new Error('لم يتم استلام صورة صالحة')
-      if (b64.length > 15_000_000) throw new Error('الصورة كبيرة جداً على الهاتف')
+      if (b64.length > 15_000_000) throw new Error('الصورة كبيرة جداً')
 
       const binary = atob(b64)
       const bytes = Uint8Array.from(binary, c => c.charCodeAt(0))
@@ -388,9 +379,8 @@ async function renderChat() {
       const bubble = document.createElement('div')
       bubble.style.cssText = style.aiBubble
       const img = document.createElement('img')
-      img.src = imgUrl; img.alt = 'صورة مولدة'; img.loading = 'lazy'
+      img.src = imgUrl; img.alt = 'صورة'; img.loading = 'lazy'
       img.style.cssText = 'display:block;width:100%;height:auto;border-radius:8px;'
-      
       img.onload = () => URL.revokeObjectURL(imgUrl)
 
       bubble.appendChild(img); chatBox.appendChild(bubble); chatBox.scrollTop = chatBox.scrollHeight
@@ -413,4 +403,4 @@ try {
   else renderSetup()
 } catch {
   app.textContent = 'التطبيق يتطلب تفعيل التخزين المحلي.'
-}
+  }

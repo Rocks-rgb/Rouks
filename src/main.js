@@ -7,6 +7,7 @@ import DOMPurify from 'dompurify'
 const app = document.getElementById('app')
 if (!app) throw new Error('Critical: #app element not found')
 
+// ⚠️ تأكد أن هذا الرابط يطابق رابط الـ Worker الخاص بك
 const WORKER_URL = 'https://rouk-proxy.am1558272.workers.dev'.replace(/\/+$/, '')
 
 const MAX_MESSAGE_LENGTH = 4000
@@ -14,9 +15,10 @@ const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
+// ✅ تم تحديث النماذج لتطابق Groq الجديد
 const ALLOWED_MODELS = new Set([
-  'llama-3.1-8b-instant',
-  'llama-3.3-70b-versatile',
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
   'qwen'
 ])
 
@@ -207,15 +209,15 @@ async function renderChat() {
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <select id="model-select" style="background:#1e40af;color:white;border:1px solid #3b82f6;padding:6px 10px;border-radius:8px;font-size:12px;outline:none;">
-            <option value="llama-3.1-8b-instant">⚡ خفيف</option>
-            <option value="llama-3.3-70b-versatile" selected>🧠 ذكي</option>
+            <option value="openai/gpt-oss-20b">⚡ خفيف</option>
+            <option value="openai/gpt-oss-120b" selected>🧠 ذكي</option>
             <option value="qwen">💻 برمجة</option>
           </select>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
       </header>
       <main id="chat-box" style="${style.chatBox}">
-        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks.</div>
+        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks. اختر "برمجة" من القائمة لو عايز مساعدة في الأكواد.</div>
       </main>
       <div style="${style.inputArea}">
         <button id="clear-btn" style="${style.toolBtn}">🗑️</button>
@@ -276,7 +278,6 @@ async function renderChat() {
   const oldMsgs = await loadMessages()
   if (oldMsgs.length) {
     chatBox.replaceChildren()
-    // تنظيف الرسائل القديمة من أي حقول إضافية قبل العرض أو الإرسال
     oldMsgs.forEach(m => {
         addMessageUI(m.role, m.content)
         chatHistory.push({ role: m.role, content: m.content })
@@ -303,7 +304,7 @@ async function renderChat() {
     setBusy(true); addMessageUI('user', text); await saveMessage('user', text); input.value = ''
     const typing = showTyping()
 
-    // تنظيف الرسائل من createdAt قبل إرسالها
+    // تنظيف الذاكرة من أي حقول زائدة (مثل createdAt) قبل الإرسال
     const payloadMsgs = [
       SYSTEM_MESSAGE,
       ...chatHistory.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),

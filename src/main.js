@@ -7,7 +7,6 @@ import DOMPurify from 'dompurify'
 const app = document.getElementById('app')
 if (!app) throw new Error('Critical: #app element not found')
 
-// ⚠️ تأكد أن هذا الرابط يطابق رابط الـ Worker الخاص بك
 const WORKER_URL = 'https://rouk-proxy.am1558272.workers.dev'.replace(/\/+$/, '')
 
 const MAX_MESSAGE_LENGTH = 4000
@@ -15,7 +14,6 @@ const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
 
-// ✅ تم تحديث النماذج لتطابق Groq الجديد
 const ALLOWED_MODELS = new Set([
   'openai/gpt-oss-20b',
   'openai/gpt-oss-120b',
@@ -26,6 +24,9 @@ const SYSTEM_MESSAGE = {
   role: 'system',
   content: 'أنت مساعد شخصي اسمك Rouks. تتحدث بالعربية السودانية البسيطة. إجابتك واضحة ومباشرة ومفيدة.'
 }
+
+// متغير لمعرفة ما إذا كان المستخدم داخل الشات أم لا (لتفعيل القفل التلقائي)
+let isAppUnlocked = false;
 
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
@@ -56,6 +57,19 @@ const style = {
 }
 
 function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
+
+// 🔒 ميزة القفل التلقائي: إذا خرج المستخدم من التطبيق، يقفل نفسه
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    // التطبيق دخل في الخلفية
+  } else if (document.visibilityState === 'visible') {
+    // التطبيق عاد للواجهة
+    if (isAppUnlocked) {
+      isAppUnlocked = false; // قفل التطبيق
+      renderLogin(); // العودة لشاشة الـ PIN
+    }
+  }
+});
 
 async function postJson(path, payload, timeoutMs = 60000) {
   const controller = new AbortController()
@@ -90,6 +104,7 @@ async function postJson(path, payload, timeoutMs = 60000) {
 }
 
 function renderLogin() {
+  isAppUnlocked = false; // تأكيد القفل
   app.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f9fafb;font-family:system-ui;direction:rtl;">
       <div style="background:white;border-radius:16px;padding:32px;box-shadow:0 4px 12px rgba(0,0,0,.1);max-width:400px;width:100%;text-align:center;">
@@ -108,6 +123,7 @@ function renderLogin() {
 }
 
 function renderSetup() {
+  isAppUnlocked = false;
   app.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f9fafb;font-family:system-ui;direction:rtl;">
       <div style="background:white;border-radius:16px;padding:32px;box-shadow:0 4px 12px rgba(0,0,0,.1);max-width:400px;width:100%;text-align:center;">
@@ -200,6 +216,8 @@ async function loadMessages() {
 }
 
 async function renderChat() {
+  isAppUnlocked = true; // التطبيق مفتوح الآن
+  
   app.innerHTML = `
     <div style="${style.container}">
       <header style="${style.header}">
@@ -304,7 +322,6 @@ async function renderChat() {
     setBusy(true); addMessageUI('user', text); await saveMessage('user', text); input.value = ''
     const typing = showTyping()
 
-    // تنظيف الذاكرة من أي حقول زائدة (مثل createdAt) قبل الإرسال
     const payloadMsgs = [
       SYSTEM_MESSAGE,
       ...chatHistory.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),
@@ -404,4 +421,4 @@ try {
   else renderSetup()
 } catch {
   app.textContent = 'التطبيق يتطلب تفعيل التخزين المحلي.'
-  }
+}

@@ -7,7 +7,7 @@ import DOMPurify from 'dompurify'
 const app = document.getElementById('app')
 if (!app) throw new Error('Critical: #app element not found')
 
-const WORKER_URL = 'https://rouk-proxy.am1558272.workers.dev'.replace(/\/+$/, '')
+const wsUrl = 'wss://rouks-agent.am1558272.workers.dev'.replace(/\/+$/, '')
 const MAX_MESSAGE_LENGTH = 4000
 const MAX_CONTEXT_MESSAGES = 6
 const MAX_SAVED_MESSAGES = 300

@@ -1,5 +1,5 @@
 name = "rouks-agent"
-main = "worker.js"
+main = "rouks-agent.js"
 compatibility_date = "2025-12-03"
 
 [[durable_objects.bindings]]

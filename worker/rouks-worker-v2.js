@@ -4,6 +4,13 @@
 // ما الجديد عن v1 (rouks-worker-fixed.js — كل ما فيه محفوظ):
 //   - حلقة أدوات: النموذج يرجع {"tool": "...", "args": {...}} فينفذها
 //     العامل ويعيد النتيجة للنموذج (3 جولات كحد أقصى لكل رسالة).
+//     + استدعاء دالة أصلي (2026-12-08): تُمرَّر الأدوات نفسها عبر معامل
+//     tools الأصلي في env.AI.run، ويُقرأ ردها من res.tool_calls (أو شكل
+//     choices[0].message.tool_calls) — لأن Qwen يرجع response فارغاً حين
+//     يريد استدعاء أداة بدل إرجاع JSON نصي (EMPTY_REPLY في CALL#1، مثبت 4/4).
+//     النص-JSON يبقى احتياطياً إن أرجع النموذج JSON نصياً بدل استدعاء أصلي.
+//     التشخيص: على EMPTY_REPLY يرجع العميل التجريبي (user=test-*) شكل res
+//     الخام (DEBUG-RAW)؛ بقية المستخدمين يرون الخطأ العام فقط.
 //   - أدوات: time (الخرطوم) / fetch_url / notes (D1) / remember_fact (D1)
 //     / web_search — مقطع متعمد يرجع "غير موصّل بعد" (لا واجهة بحث مجانية مختارة).
 //   - ذاكرة طويلة في D1: جدولان فقط — notes و memory (حقائق kind='fact'
@@ -78,6 +85,7 @@ const TZ = 'Africa/Khartoum';
 const SYSTEM_PROMPT = [
   'أنت مساعد ذكي وهاكر أخلاقي خبير، اسمك Rouks. تتحدث بالعربية السودانية. أجب بشكل مباشر ومختصر.',
   'يمكنك استخدام أدوات بإرجاع JSON وحده بهذا الشكل: {"tool":"الاسم","args":{...}}',
+  'أو باستدعاء دالة أصلي إن كان متاحاً (الأدوات نفسها معرّفة في الطلب).',
   'الأدوات المتاحة:',
   '- time — الوقت والتاريخ الحالي (بلا وسائط).',
   '- fetch_url {"url":"..."} — جلب صفحة نصية وتلخيصها.',
@@ -115,9 +123,48 @@ function tryParseToolCall(text) {
     const m = t.match(/\{[\s\S]*\}/);
     if (m) obj = tryJson(m[0]);
   }
-  if (!obj || typeof obj.tool !== 'string') return null;
-  const args = obj.args && typeof obj.args === 'object' ? obj.args : {};
-  return { tool: obj.tool, args };
+  if (!obj || typeof obj !== 'object') return null;
+  // يقبل الشكلين: {"tool","args"} و {"name","arguments"} (شكل Qwen الأصلي).
+  const name = typeof obj.tool === 'string' ? obj.tool : (typeof obj.name === 'string' ? obj.name : null);
+  if (!name) return null;
+  const args = (obj.args && typeof obj.args === 'object') ? obj.args
+    : (obj.arguments && typeof obj.arguments === 'object' ? obj.arguments : {});
+  return { tool: name, args };
+}
+
+// الأدوات نفسها بصيغة OpenAI الأصلية لمعامل tools في env.AI.run.
+// (توثيق Cloudflare: النموذج يرجع الاستدعاء في res.tool_calls.)
+const NATIVE_TOOLS = [
+  { type: 'function', function: { name: 'time', description: 'الوقت والتاريخ الحالي في الخرطوم (Africa/Khartoum). بلا وسائط.', parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: { name: 'fetch_url', description: 'جلب صفحة ويب وإرجاع نصها.', parameters: { type: 'object', properties: { url: { type: 'string', description: 'الرابط الكامل http أو https.' } }, required: ['url'] } } },
+  { type: 'function', function: { name: 'notes', description: 'حفظ وعرض وإكمال الملاحظات والمهام.', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['save', 'list', 'complete'] }, kind: { type: 'string', enum: ['note', 'task'] }, text: { type: 'string' }, id: { type: 'number' } }, required: ['action'] } } },
+  { type: 'function', function: { name: 'remember_fact', description: 'حفظ حقيقة عن المستخدم حين يطلب ذلك صراحة.', parameters: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] } } },
+];
+
+// توحيد أشكال استدعاء الأداة الأصلي: res.tool_calls [{name, arguments}]
+// أو choices[0].message.tool_calls [{function:{name, arguments}}]،
+// والوسائط كائن أو سلسلة JSON.
+function normalizeToolCalls(res) {
+  if (!res || typeof res !== 'object') return [];
+  const out = [];
+  const pushCall = (c) => {
+    if (!c || typeof c.name !== 'string') return;
+    let args = {};
+    if (c.arguments && typeof c.arguments === 'object') args = c.arguments;
+    else if (typeof c.arguments === 'string') {
+      try { args = JSON.parse(c.arguments); } catch { args = {}; }
+    }
+    out.push({ tool: c.name, args });
+  };
+  // شكل Qwen الأصلي (مثبت 2026-12-08): res.response كائن {name, arguments}.
+  if (res.response && typeof res.response === 'object') pushCall(res.response);
+  let list = null;
+  if (Array.isArray(res.tool_calls)) list = res.tool_calls;
+  else if (res.choices && Array.isArray(res.choices) && res.choices[0] && res.choices[0].message && Array.isArray(res.choices[0].message.tool_calls)) {
+    list = res.choices[0].message.tool_calls.map((c) => (c && c.function ? c.function : c));
+  }
+  if (list) list.forEach(pushCall);
+  return out;
 }
 
 function khartoumNow() {
@@ -154,18 +201,48 @@ function stripHtmlToText(html) {
 
 // ---------- النموذج (أساسي + احتياطي) ----------
 
+let TOOLS_UNSUPPORTED = false; // يُضبط بعد أول رفض لمعامل tools (نموذج لا يدعمه)
+
+async function callModelOnce(env, messages, withTools) {
+  const payload = { messages };
+  if (withTools && !TOOLS_UNSUPPORTED) payload.tools = NATIVE_TOOLS;
+  const res = await withTimeout(
+    env.AI.run(PRIMARY_MODEL, payload),
+    AI_TIMEOUT_MS
+  );
+  const toolCalls = normalizeToolCalls(res);
+  // response نص عادة؛ لكنه كائن {name, arguments} حين يريد النموذج أداة.
+  // ونص الاستدعاء يوجد أيضاً في choices[0].message.content.
+  let text = '';
+  if (typeof res.response === 'string') text = res.response.trim();
+  else if (res.choices && Array.isArray(res.choices) && res.choices[0] && res.choices[0].message && typeof res.choices[0].message.content === 'string') {
+    text = res.choices[0].message.content.trim();
+  }
+  if (text || toolCalls.length) return { text, toolCalls };
+  const err = new Error('EMPTY_REPLY');
+  err.raw = res; // التشخيص: شكل الرد الخام حين يكون فارغاً
+  throw err;
+}
+
 async function callModel(env, messages) {
   try {
-    const res = await withTimeout(
-      env.AI.run(PRIMARY_MODEL, { messages }),
-      AI_TIMEOUT_MS
-    );
-    const text = res && typeof res.response === 'string' ? res.response.trim() : '';
-    if (text) return text;
-    throw new Error('EMPTY_REPLY');
+    return await callModelOnce(env, messages, true);
   } catch (err) {
+    // رفض الطلب (لا مهلة ولا رد فارغ): غالباً النموذج لا يقبل معامل tools —
+    // أعد المحاولة مرة واحدة بلا tools، وإن نجحت أوقف تمريرها لاحقاً.
+    if (err && err.message !== 'EMPTY_REPLY' && err.message !== 'TIMEOUT') {
+      try {
+        const out = await callModelOnce(env, messages, false);
+        TOOLS_UNSUPPORTED = true;
+        return out;
+      } catch { /* يسقط للاحتياطي أو الخطأ الأصلي أدناه */ }
+    }
     // الاحتياطي يعمل فقط إن وُجد المفتاح — وإلا ينتشر الخطأ الأصلي.
-    if (env.GEMINI_API_KEY) return callGemini(env, messages);
+    if (env.GEMINI_API_KEY) {
+      try {
+        return { text: await callGemini(env, messages), toolCalls: [] };
+      } catch { /* ينتشر الخطأ الأصلي */ }
+    }
     throw err;
   }
 }
@@ -420,20 +497,38 @@ export class RouksAgent {
   // حلقة الأدوات: نموذج -> أداة -> نموذج (3 جولات كحد أقصى).
   async runToolLoop(baseMessages, server, legacy = false) {
     const msgs = [...baseMessages];
+    let lastToolResult = null;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const out = await callModel(this.env, msgs);
-      const call = tryParseToolCall(out);
-      if (!call) return out; // رد نصي نهائي
+      let out;
+      try {
+        out = await callModel(this.env, msgs);
+      } catch (err) {
+        // النموذج يرجع أحياناً رداً فارغاً بعد نتيجة أداة (EMPTY_REPLY) —
+        // حينها نتيجة الأداة نفسها هي الجواب، لا خطأ.
+        if (lastToolResult !== null) return lastToolResult;
+        // تشخيص للعميل التجريبي فقط: شكل الرد الخام حين يكون فارغاً.
+        if (err && err.message === 'EMPTY_REPLY' && this.userId.startsWith('test-')) {
+          const raw = err.raw ? JSON.stringify(err.raw).slice(0, 2000) : 'no-raw';
+          return 'DEBUG-RAW: ' + raw;
+        }
+        throw err;
+      }
+      // استدعاء أصلي أولاً (res.tool_calls)، ثم JSON نصي احتياطياً.
+      let call = null;
+      if (out.toolCalls && out.toolCalls.length) call = out.toolCalls[0];
+      else call = tryParseToolCall(out.text);
+      if (!call) return out.text; // رد نصي نهائي
       if (!legacy) {
         try {
           server.send(JSON.stringify({ type: 'tool', tool: call.tool }));
         } catch { /* تجاهل — إشعار عرض اختياري */ }
       }
       const result = await runTool(this.env, this.userId, call.tool, call.args);
+      lastToolResult = result;
       if (round === MAX_TOOL_ROUNDS - 1) {
         return `نفذت الأداة «${call.tool}» وهذه نتيجتها:\n${result}`;
       }
-      msgs.push({ role: 'assistant', content: out });
+      msgs.push({ role: 'assistant', content: out.text || `استدعاء الأداة «${call.tool}».` });
       msgs.push({
         role: 'user',
         content: `نتيجة الأداة «${call.tool}»: ${result}\nأجب الآن بنص مباشر للمستخدم، ولا تستدعِ أداة إلا إن كانت ضرورية فعلاً.`,
@@ -453,7 +548,7 @@ export class RouksAgent {
     const convo = history
       .map((m) => `${m.role === 'user' ? 'المستخدم' : 'Rouks'}: ${m.content}`)
       .join('\n');
-    const summary = await callModel(this.env, [
+    const out = await callModel(this.env, [
       {
         role: 'system',
         content: 'لخّص المحادثة التالية في 3-5 أسطر قصيرة بالعربية السودانية، واحتفظ فقط بالحقائق الثابتة عن المستخدم وتفضيلاته وما يهم مستقبلاً. لا تضف شيئاً غير موجود في المحادثة.',
@@ -463,7 +558,9 @@ export class RouksAgent {
         content: `${prev ? `الملخص السابق:\n${prev}\n\n` : ''}المحادثة:\n${convo}`,
       },
     ]);
-    await dbSaveSummary(this.env, this.userId, summary.trim().slice(0, 2000));
+    const summary = (out.text || '').trim();
+    if (!summary) return;
+    await dbSaveSummary(this.env, this.userId, summary.slice(0, 2000));
     await this.ctx.storage.put('summaryAt', total);
   }
 
@@ -559,7 +656,6 @@ export class RouksAgent {
       const summarize = this.maybeSummarize(total).catch(() => {});
       if (this.ctx.waitUntil) this.ctx.waitUntil(summarize);
     } catch {
-      // رسالة المستخدم محفوظة أصلاً؛ نرسل خطأ عاماً دون تسريب تفاصيل داخلية
       this.sendError(server, 'تعذر الحصول على رد، حاول مجدداً.', legacy);
     }
   }

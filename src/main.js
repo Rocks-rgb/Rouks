@@ -1,4 +1,20 @@
 
+// ============================================================
+// main.js — نسخة محلية مُراياة (CLOUD-MAIN.JS MIRROR RULE)
+// المصدر: Rocks-rgb/Rouks src/main.js @ 4864d07bbc07c41cd23eebbce6288d5249b7f20e
+// التاريخ: 2026-12-10 — نسخة محلية فقط، لم تُدفع إلى GitHub ولم تُنشر.
+// المرايا المطبقة من الوكيل السحابي rouks-worker-v2.js (المحلي، 671 سطراً):
+//   M1 بروتوكول JSON {type:'chat', text, history} بدل النص الخام (askAgent).
+//   M2 رمز الوكيل: ?token= إن وُجد في التخزين المحلي (بلا اشتراط — الوكيل مفتوح انتقالياً).
+//   M3 هوية جهاز ثابتة ?user= (rouks_user_id) بدل مشاركة سجل default-user.
+//   M4 مهلة العميل 70 ثانية بدل 60 (أطول من مهلة النموذج 60 ثانية).
+//   M5 إرسال chatHistory (الجولات السابقة فقط) بدل تجميعها دون إرسال.
+//   M6 حذف اتصال WebSocket الدائم في renderChat (بلا رمز ولا user ولا غرض).
+//   M7 معالجة ردود JSON {type:'reply'}/{type:'error'} وإشعار {type:'tool'}.
+// ما لم يُبنَ (يحتاج قرار أحمد): واجهة إعدادات لحفظ الرمز (saveAgentToken جاهزة).
+// التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
+// ============================================================
+
 import './style.css'
 import { db } from './db/index.js'
 import { hashPin, verifyPin } from './auth.js'
@@ -14,9 +30,42 @@ const wsUrl = 'wss://rouks-agent.am1558272.workers.dev'
 const MAX_MESSAGE_LENGTH = 4000
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
+const WS_TIMEOUT_MS = 70000 // أطول من مهلة النموذج في الوكيل (60 ثانية)
+const MAX_HISTORY_SENT = 6 // يساوي MAX_CONTEXT في الوكيل — آخر 6 رسائل كسياق
+
+// الرمز السري: يُقرأ من التخزين المحلي ولا يُشحن داخل الكود،
+// لأن أي رمز داخل ملف JavaScript منشور يستطيع أي شخص قراءته من المتصفح.
+// يُحفظ مرة واحدة من واجهة الإعدادات (غير مبنية بعد) عبر saveAgentToken.
+// إن لم يوجد رمز، يتصل العميل بدونه (الوكيل مفتوح انتقالياً اليوم
+// لأن AGENT_TOKEN غير مضبوط).
+function getAgentToken() {
+  return localStorage.getItem('rouks_agent_token') || ''
+}
+function saveAgentToken(token) {
+  localStorage.setItem('rouks_agent_token', token)
+}
+
+// هوية ثابتة لكل جهاز: يرسلها العميل كـ ?user= حتى لا يشترك كل المستخدمين
+// في سجل default-user نفسه في الوكيل (الوكيل يفصل السجل لكل user).
+function getUserId() {
+  let id = localStorage.getItem('rouks_user_id')
+  if (!id) {
+    id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+    try { localStorage.setItem('rouks_user_id', id) } catch { /* تجاهل */ }
+  }
+  return id
+}
+
+function buildWsUrl() {
+  const params = new URLSearchParams({ user: getUserId() })
+  const token = getAgentToken()
+  if (token) params.set('token', token)
+  return `${wsUrl}?${params.toString()}`
+}
 
 let isAppUnlocked = false
-let socket = null
 
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
@@ -51,7 +100,6 @@ function formatTime(ts) {
 
 function renderLogin() {
   isAppUnlocked = false
-  if (socket) { try { socket.close() } catch {} socket = null }
   app.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#2563eb,#7c3aed);font-family:system-ui;direction:rtl;">
       <div style="background:white;border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
@@ -242,40 +290,22 @@ async function renderChat() {
 
   logoutBtn.addEventListener('click', () => { if (!isBusy) renderLogin() })
 
-  // فتح اتصال WebSocket بالوكيل
-  let typingEl = null
-  socket = new WebSocket(wsUrl)
+  // لا اتصال WebSocket دائم هنا: كل رسالة تفتح اتصالها الخاص في sendMessage
+  // (askAgent). الاتصال الدائم السابق كان بلا رمز ولا user ولا غرض،
+  // وكان سيعرض خطأ اتصال فور فتح الدردشة لحظة ضبط AGENT_TOKEN في الخادم.
 
-  socket.addEventListener('open', () => {
-    console.log('Connected to Rouks Agent')
-  })
-
-  socket.addEventListener('message', async (event) => {
-    const reply = String(event.data)
-    if (typingEl) { typingEl.remove(); typingEl = null }
-    addMessageUI('assistant', reply, Date.now())
-    await saveMessage('assistant', reply)
-    setBusy(false)
-    input.focus()
-  })
-
-  socket.addEventListener('error', () => {
-    if (typingEl) { typingEl.remove(); typingEl = null }
-    addMessageUI('assistant', '❌ خطأ: تعذر الاتصال بالوكيل. تأكد أن العامل منشور وأن رابط wsUrl صحيح.')
-    setBusy(false)
-  })
-
-  socket.addEventListener('close', () => {
-    if (typingEl) { typingEl.remove(); typingEl = null }
-    if (isAppUnlocked && isBusy) {
-      addMessageUI('assistant', '❌ انقطع الاتصال بالوكيل.')
-      setBusy(false)
-    }
-  })
-
-  // دالة sendMessage المصحّحة — اتصال WebSocket جديد لكل رسالة، كما في كود المستودع.
-  // الإصلاحات: الرابط الصحيح بدل YOUR-SUBDOMAIN، ومهلة 60 ثانية، وحارس finish مرة واحدة،
-  // ومعالجة onclose، وإصلاح كشف "ارسم" حتى لا يكسر الكلمات، وحفظ chatHistory.
+  // دالة sendMessage — مرآة إصلاحات الوكيل السحابي (قاعدة CLOUD-MAIN.JS MIRROR RULE):
+  //  - بروتوكول JSON {type:'chat', text, history} بدل النص الخام (الوكيل v2:
+  //    JSON هو مسار العميل الجديد — ردود {type:'reply'}/{type:'error'} وإشعارات {type:'tool'}).
+  //  - الرمز: يُرسل ?token= فقط إن كان محفوظاً في التخزين المحلي (الوكيل مفتوح
+  //    انتقالياً اليوم لأن AGENT_TOKEN غير مضبوط؛ اشتراط الرمز هنا كان سيكسر
+  //    التطبيق قبل وجود واجهة إعدادات — انظر CLOUD-MAINJS-DRIFT-REPORT.md).
+  //  - المستخدم: ?user= بهوية ثابتة لكل جهاز (rouks_user_id) حتى لا يشترك
+  //    كل المستخدمين في سجل default-user نفسه.
+  //  - مهلة 70 ثانية: أطول من مهلة النموذج في الوكيل (60 ثانية) حتى لا يسبق
+  //    العميل رد الوكيل.
+  //  - السجل المرسل: الجولات السابقة فقط (قبل دفع الرسالة الحالية) حتى لا
+  //    تتكرر الرسالة الحالية في سياق الوكيل عند بدء سجل خادم فارغ.
   let chatHistory = []
   async function sendMessage() {
     if (isBusy) return
@@ -283,73 +313,113 @@ async function renderChat() {
     if (!text) return
 
     setBusy(true)
-    addMessageUI('user', text, Date.now())
-    await saveMessage('user', text)
-    input.value = ''
-
-    // رسم الصور: وكيل WebSocket هذا لا يرسم صوراً. أخبر المستخدم بذلك بدلاً من كود ناقص "...".
-    if (/^\s*ارسم/.test(text)) {
-      addMessageUI('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا. الوكيل يجيب نصاً وكوداً فقط. لرسم صورة، استخدم مسار /api/image في عامل HTTP منفصل.', Date.now())
-      await saveMessage('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا.')
-      setBusy(false)
-      input.focus()
-      return
-    }
-
-    const typing = showTyping('جاري التفكير في السحابة...')
-    let finished = false
-    const finish = () => {
-      if (finished) return
-      finished = true
-      if (typing) typing.remove()
-      setBusy(false)
-      input.focus()
-    }
-
-    // مهلة 60 ثانية: إذا لم يرد الوكيل، أغلق الاتصال وأخبر المستخدم.
-    const timeoutId = setTimeout(() => {
-      try { ws.close() } catch {}
-      addMessageUI('assistant', '❌ انتهت مهلة الاتصال بالوكيل السحابي (60 ثانية). حاول مجدداً.', Date.now())
-      finish()
-    }, 60000)
-
-    let ws
     try {
-      // تم تصحيحه: الرابط الحقيقي، وليس YOUR-SUBDOMAIN.
-      ws = new WebSocket(wsUrl)
-    } catch (err) {
-      clearTimeout(timeoutId)
-      addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())
-      finish()
-      return
-    }
+      addMessageUI('user', text, Date.now())
+      try { await saveMessage('user', text) } catch (e) { console.warn('تعذر حفظ الرسالة محلياً:', e) }
+      input.value = ''
 
-    ws.onopen = () => { ws.send(text) }
+      // رسم الصور: وكيل WebSocket هذا لا يرسم صوراً. أخبر المستخدم بذلك بدلاً من كود ناقص "...".
+      if (/^\s*ارسم/.test(text)) {
+        addMessageUI('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا. الوكيل يجيب نصاً وكوداً فقط. لرسم صورة، استخدم مسار /api/image في عامل HTTP منفصل.', Date.now())
+        try { await saveMessage('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا.') } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
+        return
+      }
 
-    ws.onmessage = async (event) => {
-      clearTimeout(timeoutId)
-      const reply = String(event.data)
+      const typing = showTyping('جاري التفكير في السحابة...')
+      let reply
+      try {
+        reply = await askAgent(text, typing)
+      } finally {
+        typing.remove()
+      }
+
+      if (!reply) {
+        addMessageUI('assistant', '❌ وصل رد فارغ من الوكيل.', Date.now())
+        return
+      }
       addMessageUI('assistant', reply, Date.now())
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
-      await saveMessage('assistant', reply)
-      try { ws.close() } catch {}
-      finish()
+      try { await saveMessage('assistant', reply) } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
+    } catch (err) {
+      addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())
+    } finally {
+      setBusy(false)
+      input.focus()
     }
+  }
 
-    ws.onerror = () => {
-      clearTimeout(timeoutId)
-      addMessageUI('assistant', '❌ فشل الاتصال بالوكيل السحابي. تأكد أن العامل منشور وأن رابط wsUrl صحيح.', Date.now())
-      finish()
-    }
-
-    ws.onclose = () => {
-      // إذا أُغلق الاتصال قبل وصول رد، أخبر المستخدم مرة واحدة فقط.
-      if (!finished) {
-        clearTimeout(timeoutId)
-        addMessageUI('assistant', '❌ انقطع الاتصال بالوكيل قبل وصول الرد.', Date.now())
-        finish()
+  // يرسل رسالة واحدة عبر WebSocket ويعيد الرد الكامل.
+  // يجمع القطع إن تعددت، ويكتمل عند إغلاق الوكيل للاتصال بعد الرد.
+  // يرسل JSON (مسار العميل الجديد) مع آخر 6 جولات كسياق.
+  function askAgent(text, typingEl) {
+    return new Promise((resolve, reject) => {
+      let ws
+      try {
+        ws = new WebSocket(buildWsUrl())
+      } catch (e) {
+        reject(new Error('تعذر فتح الاتصال بالوكيل.'))
+        return
       }
-    }
+      const chunks = []
+      let settled = false
+
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        try { ws.close() } catch { /* تجاهل */ }
+        reject(new Error('انتهت المهلة دون رد من الوكيل (70 ثانية).'))
+      }, WS_TIMEOUT_MS)
+
+      const cleanup = () => clearTimeout(timer)
+
+      ws.onopen = () => {
+        try {
+          ws.send(JSON.stringify({
+            type: 'chat',
+            text,
+            history: chatHistory.slice(-MAX_HISTORY_SENT),
+          }))
+        } catch (e) {
+          if (!settled) { settled = true; cleanup(); reject(new Error('تعذر إرسال الرسالة.')) }
+        }
+      }
+
+      ws.onmessage = (event) => {
+        let data
+        try { data = JSON.parse(event.data) } catch { data = { type: 'reply', text: String(event.data) } }
+        if (data.type === 'reply') {
+          chunks.push(data.text || '')
+        } else if (data.type === 'tool') {
+          // إشعار اختياري من الوكيل أثناء تنفيذ أداة — نعرضه في مؤشر الكتابة.
+          if (typingEl) {
+            const span = typingEl.querySelector('span')
+            if (span) span.textContent = `جارٍ تنفيذ الأداة «${data.tool || ''}»…`
+          }
+        } else if (data.type === 'error') {
+          if (!settled) {
+            settled = true; cleanup()
+            try { ws.close() } catch { /* تجاهل */ }
+            reject(new Error(data.message || 'خطأ من الوكيل.'))
+          }
+        }
+      }
+
+      ws.onclose = () => {
+        if (settled) return
+        settled = true
+        cleanup()
+        if (chunks.length > 0) resolve(chunks.join(''))
+        else reject(new Error('أُغلق الاتصال دون رد.'))
+      }
+
+      ws.onerror = () => {
+        if (settled) return
+        settled = true
+        cleanup()
+        try { ws.close() } catch { /* تجاهل */ }
+        reject(new Error('فشل الاتصال بالوكيل السحابي. تأكد أن العامل منشور وأن رابط wsUrl صحيح.'))
+      }
+    })
   }
 
   sendBtn.addEventListener('click', sendMessage)

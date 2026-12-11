@@ -19,6 +19,9 @@
 //   M9 جسر الأفكار والبحث (2026-12-11): لا تغيير بروتوكول — أداتا ideas
 //      وweb_search تعملان عبر الدردشة نفسها من الخادم؛ نص الترحيب يذكرهما
 //      فقط. مهلة العميل 70ث تبقى فوق ميزانية نموذج الخادم (60ث).
+//   M11 موجة د (2026-12-11، بند 12): QR محلي ذاتي التوليد في
+//      العميل (زر 🔳) — المحتوى لا يغادر الجهاز ولا خدمة خارجية.
+//      أدوات الخادم الجديدة تعمل عبر الدردشة نفسها بلا تغيير بروتوكول.
 //   M10 موجة ج (2026-12-11): واجهة HTTP مصادقة لنفس العامل (وسائط
 //      صوت/صورة/رؤية/نطق، اشتراك push بموافقة المتصفح، إدارة رموز
 //      أجهزة بالرمز الرئيسي، تصدير/استيراد). نص الصوت ووصف الصورة
@@ -161,6 +164,277 @@ function formatTime(ts) {
   try { return new Date(ts).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) } catch { return '' }
 }
 
+// QR-ENCODER-START
+// مشفّر QR ذاتي محلي (بند 12): byte mode، تصحيح خطأ M، إصدارات
+// 1–10 (حتى 213 بايت UTF-8). لا مكتبة خارجية ولا خدمة شبكية —
+// المحتوى لا يغادر الجهاز أبداً. خوارزمية ISO/IEC 18004 القياسية:
+// GF(256) بمتعدد 0x11d، Reed-Solomon، أقنعة 8 باختيار العقوبة.
+const QR_TOTAL_CW = [26, 44, 70, 100, 134, 172, 196, 242, 292, 346];
+const QR_EC_M = [ // [ecPerBlock, [[blocks, dataPerBlock], ...]]
+  [10, [[1, 16]]], [16, [[1, 28]]], [26, [[1, 44]]], [18, [[2, 32]]],
+  [24, [[2, 43]]], [16, [[4, 27]]], [18, [[4, 31]]],
+  [22, [[2, 38], [2, 39]]], [22, [[3, 36], [2, 37]]],
+  [26, [[4, 43], [1, 44]]],
+];
+const QR_ALIGN = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+  [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const QR_REMAINDER = [0, 7, 7, 7, 7, 7, 0, 0, 0, 0];
+const QR_GF_EXP = new Array(512);
+const QR_GF_LOG = new Array(256);
+{
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x;
+    QR_GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+}
+function qrGfMul(a, b) {
+  return a && b ? QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]] : 0;
+}
+function qrRsDivisor(degree) {
+  const poly = new Array(degree).fill(0);
+  poly[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < poly.length; j++) {
+      poly[j] = qrGfMul(poly[j], root);
+      if (j + 1 < poly.length) poly[j] ^= poly[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return poly;
+}
+function qrRsEcc(data, divisor) {
+  const result = new Array(divisor.length).fill(0);
+  for (const b of data) {
+    const factor = b ^ result.shift();
+    result.push(0);
+    for (let i = 0; i < divisor.length; i++) {
+      result[i] ^= qrGfMul(divisor[i], factor);
+    }
+  }
+  return result;
+}
+function qrFormatBits(ecBits, mask) {
+  const data = (ecBits << 3) | mask;
+  let rem = data;
+  for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+  return ((data << 10) | rem) ^ 0x5412;
+}
+function qrVersionBits(version) {
+  let rem = version;
+  for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >> 11) * 0x1f25);
+  return (version << 12) | rem;
+}
+function qrMaskBit(mask, r, c) {
+  switch (mask) {
+    case 0: return (r + c) % 2 === 0;
+    case 1: return r % 2 === 0;
+    case 2: return c % 3 === 0;
+    case 3: return (r + c) % 3 === 0;
+    case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+    case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+    case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+    default: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+  }
+}
+function qrPenalty(m, size) {
+  let score = 0;
+  const runPenalty = (line) => {
+    let s = 0;
+    let run = 1;
+    for (let i = 1; i <= line.length; i++) {
+      if (i < line.length && line[i] === line[i - 1]) run++;
+      else {
+        if (run >= 5) s += 3 + (run - 5);
+        run = 1;
+      }
+    }
+    return s;
+  };
+  for (let r = 0; r < size; r++) {
+    score += runPenalty(m[r]);
+    score += runPenalty(m.map((row) => row[r]));
+  }
+  for (let r = 0; r < size - 1; r++) {
+    for (let c = 0; c < size - 1; c++) {
+      const v = m[r][c];
+      if (v === m[r][c + 1] && v === m[r + 1][c] && v === m[r + 1][c + 1]) score += 3;
+    }
+  }
+  const pat1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
+  const pat2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+  const matchPat = (line, i, pat) => pat.every((v, k) => line[i + k] === v);
+  for (let r = 0; r < size; r++) {
+    const col = m.map((row) => row[r]);
+    for (let i = 0; i + 11 <= size; i++) {
+      if (matchPat(m[r], i, pat1) || matchPat(m[r], i, pat2)) score += 40;
+      if (matchPat(col, i, pat1) || matchPat(col, i, pat2)) score += 40;
+    }
+  }
+  let dark = 0;
+  for (const row of m) for (const v of row) dark += v;
+  const percent = (dark * 100) / (size * size);
+  score += Math.floor(Math.abs(percent - 50) / 5) * 10;
+  return score;
+}
+// يرجع {size, modules: [[0/1]]} أو null إن تجاوز النص السعة.
+function qrMatrix(text) {
+  const bytes = [...new TextEncoder().encode(String(text))];
+  let version = 0;
+  let dataCw = 0;
+  for (let v = 1; v <= 10; v++) {
+    const dcw = QR_EC_M[v - 1][1].reduce((a, [n, d]) => a + n * d, 0);
+    const lenBits = v <= 9 ? 8 : 16;
+    if (4 + lenBits + bytes.length * 8 <= dcw * 8) {
+      version = v;
+      dataCw = dcw;
+      break;
+    }
+  }
+  if (!version) return null;
+  // تدفق البتات: وضع byte + طول + بيانات + إنهاء + حشو
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+  };
+  pushBits(0b0100, 4);
+  pushBits(bytes.length, version <= 9 ? 8 : 16);
+  for (const b of bytes) pushBits(b, 8);
+  pushBits(0, Math.min(4, dataCw * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+  }
+  for (let pad = 0xec; data.length < dataCw; pad ^= 0xec ^ 0x11) data.push(pad);
+  // تقسيم كتل + ECC + تشابك
+  const [ecPerBlock, groups] = QR_EC_M[version - 1];
+  const divisor = qrRsDivisor(ecPerBlock);
+  const blocks = [];
+  let offset = 0;
+  for (const [count, per] of groups) {
+    for (let i = 0; i < count; i++) {
+      const blockData = data.slice(offset, offset + per);
+      offset += per;
+      blocks.push({ data: blockData, ecc: qrRsEcc(blockData, divisor) });
+    }
+  }
+  const codewords = [];
+  const maxData = Math.max(...blocks.map((b) => b.data.length));
+  for (let i = 0; i < maxData; i++) {
+    for (const b of blocks) if (i < b.data.length) codewords.push(b.data[i]);
+  }
+  for (let i = 0; i < ecPerBlock; i++) {
+    for (const b of blocks) codewords.push(b.ecc[i]);
+  }
+  const finalBits = [];
+  for (const cw of codewords) pushBitsInto(finalBits, cw, 8);
+  for (let i = 0; i < QR_REMAINDER[version - 1]; i++) finalBits.push(0);
+  function pushBitsInto(arr, val, len) {
+    for (let i = len - 1; i >= 0; i--) arr.push((val >> i) & 1);
+  }
+  // بناء المصفوفة: وحدات وظيفية ثم بيانات ثم قناع بأقل عقوبة
+  const size = version * 4 + 17;
+  const build = (mask) => {
+    const m = Array.from({ length: size }, () => new Array(size).fill(0));
+    const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const setFn = (r, c, v) => {
+      if (r >= 0 && r < size && c >= 0 && c < size) { m[r][c] = v; fn[r][c] = true; }
+    };
+    for (let i = 0; i < size; i++) {
+      setFn(6, i, i % 2 === 0 ? 1 : 0);
+      setFn(i, 6, i % 2 === 0 ? 1 : 0);
+    }
+    const finder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr;
+          const c = c0 + dc;
+          if (r < 0 || r >= size || c < 0 || c >= size) continue;
+          const dist = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+          setFn(r, c, dist !== 2 && dist !== 4 ? 1 : 0);
+        }
+      }
+    };
+    finder(0, 0);
+    finder(0, size - 7);
+    finder(size - 7, 0);
+    const centers = QR_ALIGN[version - 1];
+    for (const r of centers) {
+      for (const c of centers) {
+        if ((r === centers[0] && c === centers[0])
+          || (r === centers[0] && c === centers[centers.length - 1])
+          || (r === centers[centers.length - 1] && c === centers[0])) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            setFn(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1 ? 1 : 0);
+          }
+        }
+      }
+    }
+    // حجز مناطق معلومات الصيغة والإصدار
+    for (let i = 0; i < 9; i++) { setFn(8, i, 0); setFn(i, 8, 0); }
+    for (let i = 0; i < 8; i++) { setFn(8, size - 1 - i, 0); setFn(size - 1 - i, 8, 0); }
+    setFn(size - 8, 8, 1); // الوحدة الداكنة
+    if (version >= 7) {
+      for (let i = 0; i < 18; i++) {
+        setFn(Math.floor(i / 3), size - 11 + (i % 3), 0);
+        setFn(size - 11 + (i % 3), Math.floor(i / 3), 0);
+      }
+    }
+    // وضع البيانات متعرجاً من أسفل اليمين
+    let bitIdx = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) {
+        for (let j = 0; j < 2; j++) {
+          const c = right - j;
+          const upward = ((right + 1) & 2) === 0;
+          const r = upward ? size - 1 - vert : vert;
+          if (!fn[r][c]) {
+            let v = bitIdx < finalBits.length ? finalBits[bitIdx++] : 0;
+            if (qrMaskBit(mask, r, c)) v ^= 1;
+            m[r][c] = v;
+          }
+        }
+      }
+    }
+    // معلومات الصيغة (M = 00)
+    const fmt = qrFormatBits(0b00, mask);
+    const fmtBit = (i) => (fmt >> i) & 1;
+    for (let i = 0; i <= 5; i++) m[8][i] = fmtBit(i);
+    m[8][7] = fmtBit(6);
+    m[8][8] = fmtBit(7);
+    m[7][8] = fmtBit(8);
+    for (let i = 9; i < 15; i++) m[14 - i][8] = fmtBit(i);
+    for (let i = 0; i < 8; i++) m[size - 1 - i][8] = fmtBit(i);
+    for (let i = 8; i < 15; i++) m[8][size - 15 + i] = fmtBit(i);
+    m[size - 8][8] = 1;
+    if (version >= 7) {
+      const vb = qrVersionBits(version);
+      for (let i = 0; i < 18; i++) {
+        const v = (vb >> i) & 1;
+        m[Math.floor(i / 3)][size - 11 + (i % 3)] = v;
+        m[size - 11 + (i % 3)][Math.floor(i / 3)] = v;
+      }
+    }
+    return m;
+  };
+  let best = null;
+  let bestScore = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    const m = build(mask);
+    const score = qrPenalty(m, size);
+    if (score < bestScore) { bestScore = score; best = m; }
+  }
+  return { size, modules: best, version };
+}
+// QR-ENCODER-END
+
 function renderLogin() {
   isAppUnlocked = false
   app.innerHTML = `
@@ -289,14 +563,26 @@ async function renderChat() {
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
       </header>
+      <div id="qr-panel" style="display:none;background:white;border-bottom:1px solid #e2e8f0;padding:14px;text-align:center;direction:rtl;">
+        <div style="color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:4px;">رمز QR محلي</div>
+        <p style="color:#64748b;font-size:12px;margin:0 0 10px;">يُولَّد على جهازك فقط — المحتوى لا يُرسل لأي خدمة. اكتب نصاً أو رابطاً في خانة الإدخال ثم اضغط توليد.</p>
+        <canvas id="qr-canvas" width="264" height="264" style="display:none;margin:0 auto;background:white;"></canvas>
+        <p id="qr-msg" role="alert" style="color:#b91c1c;font-size:13px;margin:8px 0 0;display:none;"></p>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;">
+          <button id="qr-generate-btn" type="button" style="background:#2563eb;color:white;border:none;padding:10px 18px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">توليد من نص الإدخال</button>
+          <a id="qr-download" download="rouks-qr.png" style="display:none;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:10px 18px;border-radius:12px;font-size:14px;text-decoration:none;">تنزيل PNG</a>
+          <button id="qr-close-btn" type="button" style="background:transparent;color:#64748b;border:none;padding:10px 14px;font-size:14px;cursor:pointer;">إغلاق</button>
+        </div>
+      </div>
       <main id="chat-box" style="${style.chatBox}">
-        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك، وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse — أملِ عليّ فكرة فأحفظها بمسودتها وهاشتاغاتها، واسألني عن القائمة فأعرض حالاتها والمعاينات بانتظار موافقتك.</div>
+        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 🔳 يولّد رمز QR على جهازك محلياً.</div>
       </main>
       <div style="${style.inputArea}">
         <button id="mic-btn" type="button" title="تسجيل صوتي (حتى 60 ثانية)" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🎙️</button>
         <button id="image-btn" type="button" title="توليد صورة من نص الإدخال" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🖼️</button>
         <button id="vision-btn" type="button" title="فهم صورة من الجهاز" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">📷</button>
         <button id="speak-btn" type="button" title="نطق آخر رد" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🔊</button>
+        <button id="qr-btn" type="button" title="توليد رمز QR محلياً من نص الإدخال" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🔳</button>
         <input id="vision-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
         <div style="${style.inputWrapper}">
           <input id="msg-input" type="text" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
@@ -785,6 +1071,54 @@ async function renderChat() {
   //  - السجل المرسل: الجولات السابقة فقط (قبل دفع الرسالة الحالية) حتى لا
   //    تتكرر الرسالة الحالية في سياق الوكيل عند بدء سجل خادم فارغ.
   let chatHistory = []
+  // QR محلي (بند 12): توليد ذاتي على الجهاز، صفر شبكة.
+  const qrPanel = document.getElementById('qr-panel')
+  const qrCanvas = document.getElementById('qr-canvas')
+  const qrMsg = document.getElementById('qr-msg')
+  const qrDownload = document.getElementById('qr-download')
+  document.getElementById('qr-btn').addEventListener('click', () => {
+    qrPanel.style.display = qrPanel.style.display === 'none' ? 'block' : 'none'
+  })
+  document.getElementById('qr-close-btn').addEventListener('click', () => {
+    qrPanel.style.display = 'none'
+  })
+  document.getElementById('qr-generate-btn').addEventListener('click', () => {
+    const text = input.value.trim()
+    qrMsg.style.display = 'none'
+    if (!text) {
+      qrMsg.textContent = 'اكتب نصاً أو رابطاً في خانة الإدخال أولاً.'
+      qrMsg.style.display = 'block'
+      return
+    }
+    const qr = qrMatrix(text)
+    if (!qr) {
+      qrCanvas.style.display = 'none'
+      qrDownload.style.display = 'none'
+      qrMsg.textContent = 'النص أطول من سعة QR المحلي (213 بايت) — قصّره.'
+      qrMsg.style.display = 'block'
+      return
+    }
+    const quiet = 4
+    const scale = Math.max(2, Math.floor(264 / (qr.size + quiet * 2)))
+    const dim = (qr.size + quiet * 2) * scale
+    qrCanvas.width = dim
+    qrCanvas.height = dim
+    const ctx2d = qrCanvas.getContext('2d')
+    ctx2d.fillStyle = '#ffffff'
+    ctx2d.fillRect(0, 0, dim, dim)
+    ctx2d.fillStyle = '#000000'
+    for (let r = 0; r < qr.size; r++) {
+      for (let c = 0; c < qr.size; c++) {
+        if (qr.modules[r][c]) {
+          ctx2d.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale)
+        }
+      }
+    }
+    qrCanvas.style.display = 'block'
+    qrDownload.href = qrCanvas.toDataURL('image/png')
+    qrDownload.style.display = 'inline-block'
+  })
+
   async function sendMessage() {
     if (isBusy) return
     const text = input.value.trim()

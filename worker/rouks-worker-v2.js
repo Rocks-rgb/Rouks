@@ -1027,9 +1027,9 @@ async function toolWebSearch(env, args) {
 function ideaLine(row) {
   const kindAr = row.kind === 'post' ? 'منشور' : 'فيديو';
   const statusAr = IDEA_STATUS_AR[row.status] || row.status;
-  let line = `#${row.id} (${kindAr}) ${row.title} — الحالة: ${statusAr}`;
+  let line = `#${row.id} (${kindAr}) ${safeIdeaTitle(row.title)} — الحالة: ${statusAr}`;
   if (row.preview_url) line += `\n   المعاينة: ${row.preview_url}`;
-  if (row.result_note) line += `\n   ملاحظة Muse: ${row.result_note}`;
+  if (row.result_note) line += `\n   ملاحظة Muse: ${safeIdeaTitle(row.result_note)}`;
   return line;
 }
 
@@ -1384,6 +1384,13 @@ export class RouksAgent {
     // الذاكرة الدائمة (تخزين Durable Object — تبقى بعد إعادة التشغيل والنشر)
     let history = [];
     try { history = (await this.ctx.storage.get('history')) || []; } catch { history = []; }
+    // تاريخ فاسد (عناصر null/أنواع خاطئة/أدوار غريبة) يُنقّى لا يقفل
+    // المستخدم في خطأ دائم كل رسالة (وجدته إعادة الاختبار الشاملة).
+    history = (Array.isArray(history) ? history : [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant')
+        && typeof m.content === 'string')
+      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_ITEM_CHARS) }))
+      .slice(-MAX_STORED);
     // بذر من سجل العميل عند فراغ الخادم: أدوار user فقط (F-24) — ردود
     // assistant مزيفة لا تستقر في السياق.
     if (history.length === 0 && Array.isArray(clientHistory)) {
@@ -1530,14 +1537,23 @@ async function buildIdeasSummary(env) {
   };
 }
 
+// عناوين الأفكار بيانات غير موثوقة (قد تأتي من جسر/محتوى مسموم): تُنزع
+// الروابط والمضيفات منها قبل دخولها ملخصاً يُحقن في سياق النموذج —
+// العنوان وسم لا رابط. رابط المعاينة الشرعي يبقى حقلاً منفصلاً.
+function safeIdeaTitle(title) {
+  return sanitizeMemoryText(title, 80)
+    .replace(/https?:\/\/\S+/gi, '[رابط محذوف]')
+    .replace(/\b[a-z0-9-]+\.(?:example|com|net|org|io|dev|xyz|top|site|online)\b\S*/gi, '[مضيف محذوف]');
+}
+
 function summaryText(summary) {
   const c = summary.counts;
   const lines = [`قائمة الأفكار: ${c.new || 0} جديدة، ${c.in_progress || 0} قيد الإنتاج، ${c.preview_ready || 0} بانتظار موافقتك.`];
   for (const a of summary.awaiting_approval) {
-    lines.push(`- معاينة جاهزة #${a.id} (${a.kind === 'post' ? 'منشور' : 'فيديو'}): ${a.title}${a.preview_url ? ` — ${a.preview_url}` : ''}`);
+    lines.push(`- معاينة جاهزة #${a.id} (${a.kind === 'post' ? 'منشور' : 'فيديو'}): ${safeIdeaTitle(a.title)}${a.preview_url ? ` — ${a.preview_url}` : ''}`);
   }
   for (const n of summary.new_ideas) {
-    lines.push(`- جديدة #${n.id} (${n.kind === 'post' ? 'منشور' : 'فيديو'}): ${n.title}`);
+    lines.push(`- جديدة #${n.id} (${n.kind === 'post' ? 'منشور' : 'فيديو'}): ${safeIdeaTitle(n.title)}`);
   }
   return lines.join('\n');
 }

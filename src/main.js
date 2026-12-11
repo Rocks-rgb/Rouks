@@ -28,6 +28,22 @@ import DOMPurify from 'dompurify'
 const app = document.getElementById('app')
 if (!app) throw new Error('Critical: #app element not found')
 
+// Service worker حقيقي (F-21): تخزين مؤقت للثابت وعمل دون اتصال للواجهة.
+// التسجيل هنا لا في سكربت inline حتى تسمح سياسة CSP الصارمة (F-20).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* الواجهة تعمل بدونه */ })
+  })
+}
+
+// روابط رد النموذج: تبويب جديد مع rel آمن دائماً (ضد التصيّد/الخطف).
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  }
+})
+
 // رابط الوكيل الجديد. لا تغيّر هذا السطر إلا إذا غيّرت اسم العامل في Cloudflare.
 const wsUrl = 'wss://rouks-agent.am1558272.workers.dev'
 
@@ -117,6 +133,7 @@ function renderLogin() {
         <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid #e2e8f0;border-radius:12px;margin-bottom:16px;outline:none;">
         <button id="login-btn" type="button" style="width:100%;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;">دخول</button>
         <p id="error-msg" role="alert" style="color:#b91c1c;font-size:14px;margin-top:12px;display:none;"></p>
+        <p style="color:#94a3b8;font-size:11px;margin-top:16px;line-height:1.7;">رمز الدخول قفل واجهة ضد العبث العابر بالشاشة فقط — لا يشفر البيانات ولا يحمي رمز الوكيل إن وصل أحد إلى الجهاز أو المتصفح. حماية الخادم الحقيقية هي رمز الوكيل نفسه.</p>
       </div>
     </div>
   `
@@ -175,6 +192,10 @@ async function handleLogin() {
   try {
     if (await verifyPin(pin, storedHash)) {
       localStorage.removeItem('login_attempts'); localStorage.removeItem('lockout_until')
+      // ترقية تجزئة قديمة (SHA-256 بلا ملح) إلى PBKDF2 بملح عند أول دخول (F-08).
+      if (!storedHash.startsWith('pbkdf2$')) {
+        try { localStorage.setItem('rouks_pin_hash', await hashPin(pin)) } catch { /* يبقى القديم */ }
+      }
       await renderChat()
     } else {
       let attempts = parseInt(localStorage.getItem('login_attempts') || '0', 10) + 1
@@ -191,7 +212,9 @@ async function handleLogin() {
 }
 
 async function saveMessage(role, content) {
-  if (!['user', 'assistant'].includes(role) || typeof content !== 'string' || content.length > MAX_MESSAGE_LENGTH) return
+  // رد المساعد قد يتجاوز حد الإدخال — سقف حفظ أوسع حتى لا يضيع صامتاً (F-22).
+  const cap = role === 'assistant' ? 20000 : MAX_MESSAGE_LENGTH
+  if (!['user', 'assistant'].includes(role) || typeof content !== 'string' || content.length > cap) return
   try {
     await db.messages.add({ role, content, createdAt: Date.now() })
     const count = await db.messages.count()
@@ -243,7 +266,7 @@ async function renderChat() {
           <label for="token-input" style="display:block;color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:6px;">رمز الوكيل (AGENT_TOKEN)</label>
           <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="أدخل رمز الوكيل" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;outline:none;direction:ltr;text-align:left;">
           <p id="token-status" style="color:#64748b;font-size:13px;margin:10px 0 0;"></p>
-          <p style="color:#64748b;font-size:12px;margin:8px 0 0;line-height:1.7;">يُحفظ الرمز في هذا الجهاز فقط، ويُرسل مع كل رسالة إلى الخادم. إن كان الخادم لا يتطلب رمزاً بعد، اتركه فارغاً — الدردشة تعمل بدونه. الرمز نفسه يضعه مالك الخادم في لوحة Cloudflare، ولا يظهر هنا أبداً بعد حفظه.</p>
+          <p style="color:#64748b;font-size:12px;margin:8px 0 0;line-height:1.7;">يُحفظ الرمز في هذا الجهاز فقط، ويُرسل مع كل رسالة إلى الخادم. إن كان الخادم لا يتطلب رمزاً بعد، اتركه فارغاً — الدردشة تعمل بدونه. الرمز نفسه يضعه مالك الخادم في لوحة Cloudflare، ولا يظهر هنا أبداً بعد حفظه. الخروج من التطبيق لا يمسح الرمز — امسحه من هنا إن أردت إزالته من الجهاز.</p>
           <p id="token-msg" role="alert" style="color:#15803d;font-size:13px;margin:12px 0 0;display:none;"></p>
           <div style="display:flex;gap:8px;margin-top:16px;">
             <button id="token-save-btn" type="button" style="flex:1;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;font-weight:bold;">حفظ الرمز</button>
@@ -313,7 +336,7 @@ async function renderChat() {
   }
   requestAnimationFrame(() => { scrollToBottom(); setTimeout(scrollToBottom, 100) })
 
-  logoutBtn.addEventListener('click', () => { if (!isBusy) renderLogin() })
+  logoutBtn.addEventListener('click', () => { if (!isBusy) { observer.disconnect(); renderLogin() } }) // F-22: فصل المراقب
 
   // واجهة إعدادات الرمز (زر ⚙️ في الترويسة) — تستدعي saveAgentToken.
   // الرمز لا يُعرض أبداً: الحقل يبقى فارغاً دائماً، وسطر الحالة يقول فقط
@@ -414,6 +437,7 @@ async function renderChat() {
       }
       addMessageUI('assistant', reply, Date.now())
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
+      chatHistory = chatHistory.slice(-12) // سقف ذاكرة (F-22) — يُرسل آخر 6 فقط أصلاً
       try { await saveMessage('assistant', reply) } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
     } catch (err) {
       addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())

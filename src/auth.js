@@ -1,13 +1,51 @@
-// تشفير الـ PIN باستخدام Web Crypto API
-export async function hashPin(pin) {
-  const msgBuffer = new TextEncoder().encode(pin);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+// تجزئة PIN بـ PBKDF2 + ملح عشوائي (F-08) — بدل SHA-256 بلا ملح.
+// الصيغة المحفوظة: pbkdf2$<iterations>$<saltHex>$<hashHex>
+// verifyPin يقبل أيضاً التجزئة القديمة (SHA-256 hex) حتى لا يُقفل صاحب
+// الجهاز، والعميل يرقّيها إلى الصيغة الجديدة عند أول دخول ناجح.
+// تنبيه صادق: 4 أرقام = 10,000 احتمال مهما قويت التجزئة — PIN قفل
+// واجهة ضد العبث العابر، لا حماية تشفيرية للبيانات أو رمز الوكيل.
+const ITERATIONS = 150000;
+
+function toHex(buffer) {
+  return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function fromHex(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return bytes;
 }
 
-// التحقق من الـ PIN
-export async function verifyPin(pin, storedHash) {
-  const newHash = await hashPin(pin);
-  return newHash === storedHash;
-    }
+async function pbkdf2(pin, saltBytes, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations },
+    key,
+    256
+  );
+  return toHex(bits);
+}
+
+export async function hashPin(pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(pin, salt, ITERATIONS);
+  return `pbkdf2$${ITERATIONS}$${toHex(salt.buffer)}$${hash}`;
+}
+
+export async function verifyPin(pin, stored) {
+  if (typeof stored !== 'string' || !stored) return false;
+  if (stored.startsWith('pbkdf2$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = parseInt(parts[1], 10);
+    if (!iterations || iterations < 10000) return false;
+    const candidate = await pbkdf2(pin, fromHex(parts[2]), iterations);
+    // مقارنة بزمن ثابت تقريباً
+    if (candidate.length !== parts[3].length) return false;
+    let diff = 0;
+    for (let i = 0; i < candidate.length; i++) diff |= candidate.charCodeAt(i) ^ parts[3].charCodeAt(i);
+    return diff === 0;
+  }
+  // صيغة قديمة: SHA-256 hex بلا ملح — تُقبل مرة للترقية فقط.
+  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin));
+  return toHex(hashBuffer) === stored;
+}

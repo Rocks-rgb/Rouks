@@ -19,6 +19,11 @@
 //   M9 جسر الأفكار والبحث (2026-12-11): لا تغيير بروتوكول — أداتا ideas
 //      وweb_search تعملان عبر الدردشة نفسها من الخادم؛ نص الترحيب يذكرهما
 //      فقط. مهلة العميل 70ث تبقى فوق ميزانية نموذج الخادم (60ث).
+//   M10 موجة ج (2026-12-11): واجهة HTTP مصادقة لنفس العامل (وسائط
+//      صوت/صورة/رؤية/نطق، اشتراك push بموافقة المتصفح، إدارة رموز
+//      أجهزة بالرمز الرئيسي، تصدير/استيراد). نص الصوت ووصف الصورة
+//      بيانات تُعرض لمراجعة أحمد ولا تُرسل للنموذج تلقائياً. النطق
+//      العربي بنطق الجهاز (لا نموذج عربي في Workers AI).
 // التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
 // ============================================================
 
@@ -49,6 +54,37 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 
 // رابط الوكيل الجديد. لا تغيّر هذا السطر إلا إذا غيّرت اسم العامل في Cloudflare.
 const wsUrl = 'wss://rouks-agent.am1558272.workers.dev'
+// نفس العامل عبر HTTPS لواجهة الوسائط/push/الأجهزة/التصدير (موجة ج).
+const httpBase = 'https://rouks-agent.am1558272.workers.dev'
+// طلب HTTP مصادق برمز الوكيل المحفوظ (رئيسي أو رمز جهاز) في الترويسة.
+async function apiFetch(path, { method = 'GET', body } = {}) {
+  const token = getAgentToken()
+  if (!token) throw new Error('أدخل رمز الوكيل من الإعدادات (⚙️) أولاً.')
+  const res = await fetch(httpBase + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  let data = null
+  try { data = await res.json() } catch { /* رد غير JSON */ }
+  if (!res.ok) {
+    const msg = (data && data.error) || `HTTP ${res.status}`
+    throw new Error(res.status === 401
+      ? 'رمز الوكيل غير صحيح — تحقق منه في الإعدادات (⚙️).' : msg)
+  }
+  return data
+}
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.onerror = reject
+    reader.readAsDataURL(blob)
+  })
+}
 
 const MAX_MESSAGE_LENGTH = 4000
 const MAX_SAVED_MESSAGES = 300
@@ -257,13 +293,18 @@ async function renderChat() {
         <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك، وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse — أملِ عليّ فكرة فأحفظها بمسودتها وهاشتاغاتها، واسألني عن القائمة فأعرض حالاتها والمعاينات بانتظار موافقتك.</div>
       </main>
       <div style="${style.inputArea}">
+        <button id="mic-btn" type="button" title="تسجيل صوتي (حتى 60 ثانية)" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🎙️</button>
+        <button id="image-btn" type="button" title="توليد صورة من نص الإدخال" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🖼️</button>
+        <button id="vision-btn" type="button" title="فهم صورة من الجهاز" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">📷</button>
+        <button id="speak-btn" type="button" title="نطق آخر رد" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🔊</button>
+        <input id="vision-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
         <div style="${style.inputWrapper}">
           <input id="msg-input" type="text" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
         </div>
         <button id="send-btn" style="${style.sendBtn}">➤</button>
       </div>
       <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
-        <div style="background:white;border-radius:20px;padding:24px;max-width:400px;width:100%;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
+        <div style="background:white;border-radius:20px;padding:24px;max-width:400px;width:100%;max-height:88vh;overflow-y:auto;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
           <h2 style="color:#1e293b;font-size:20px;margin:0 0 4px;">الإعدادات</h2>
           <p style="color:#64748b;font-size:13px;margin:0 0 16px;">رمز الوكيل يفصل الوصول إلى خادم Rouks.</p>
           <label for="token-input" style="display:block;color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:6px;">رمز الوكيل (AGENT_TOKEN)</label>
@@ -275,6 +316,30 @@ async function renderChat() {
             <button id="token-save-btn" type="button" style="flex:1;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;font-weight:bold;">حفظ الرمز</button>
             <button id="token-clear-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;">مسح الرمز</button>
           </div>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
+          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">الإشعارات (push)</h3>
+          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">ملخص اليوم وتنبيه المعاينة الجاهزة يصلان إشعاراً إن وافقت. على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً (iOS 16.4+). لا اشتراك دون موافقتك.</p>
+          <p id="push-status" style="color:#64748b;font-size:13px;margin:0 0 10px;"></p>
+          <div style="display:flex;gap:8px;">
+            <button id="push-enable-btn" type="button" style="flex:1;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">تفعيل الإشعارات</button>
+            <button id="push-disable-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">إيقافها</button>
+          </div>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
+          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">رموز الأجهزة</h3>
+          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">رمز إضافي لكل جهاز بجانب رمزك الرئيسي الذي لا يتغير. الإنشاء والإلغاء بالرمز الرئيسي فقط، والرمز الجديد يظهر مرة واحدة. إلغاؤه يوقفه فوراً ولا يقفلك.</p>
+          <input id="device-label" type="text" maxlength="80" placeholder="اسم الجهاز (مثل: الهاتف الثاني)" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid #e2e8f0;border-radius:12px;font-size:14px;outline:none;margin-bottom:8px;">
+          <button id="device-create-btn" type="button" style="width:100%;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">إنشاء رمز جهاز لهذا المعرّف</button>
+          <p id="device-new-token" style="display:none;color:#1e293b;background:#fef9c3;border:1px solid #fde68a;border-radius:12px;padding:10px;font-size:12px;word-break:break-all;direction:ltr;text-align:left;margin:10px 0 0;"></p>
+          <div id="device-list" style="margin-top:10px;font-size:13px;color:#334155;"></div>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
+          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">نسخة احتياطية</h3>
+          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">تصدير ملاحظاتك ومهامك وحقائقك وأفكارك JSON، واستيرادها لاحقاً (تكرار يُتخطى ومحتوى مسموم يُرفض).</p>
+          <div style="display:flex;gap:8px;">
+            <button id="export-btn" type="button" style="flex:1;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">تصدير</button>
+            <button id="import-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">استيراد</button>
+          </div>
+          <input id="import-file" type="file" accept="application/json,.json" style="display:none;">
+          <p id="settings-extra-msg" role="alert" style="color:#15803d;font-size:13px;margin:12px 0 0;display:none;"></p>
           <button id="settings-close-btn" type="button" style="width:100%;background:transparent;color:#64748b;border:none;padding:10px;border-radius:12px;font-size:14px;cursor:pointer;margin-top:8px;">إغلاق</button>
         </div>
       </div>
@@ -368,6 +433,8 @@ async function renderChat() {
     tokenMsg.style.display = 'none'
     refreshTokenStatus()
     settingsModal.style.display = 'flex'
+    if (typeof refreshPushStatus === 'function') refreshPushStatus()
+    if (typeof refreshDevices === 'function') refreshDevices()
     tokenInput.focus()
   }
   const closeSettings = () => { settingsModal.style.display = 'none' }
@@ -390,6 +457,316 @@ async function renderChat() {
     refreshTokenStatus()
     showTokenMsg('أُزيل الرمز من هذا الجهاز. ستتصل الدردشة بدونه.')
   })
+  // ---------- موجة ج: push/أجهزة/تصدير في الإعدادات ----------
+  const extraMsg = document.getElementById('settings-extra-msg')
+  const showExtra = (text, ok = true) => {
+    extraMsg.textContent = text
+    extraMsg.style.color = ok ? '#15803d' : '#b91c1c'
+    extraMsg.style.display = 'block'
+  }
+  const pushStatus = document.getElementById('push-status')
+  async function refreshPushStatus() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      pushStatus.textContent = 'المتصفح لا يدعم push (على آيفون ثبّت التطبيق أولاً).'
+      return
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      pushStatus.textContent = sub
+        ? 'الحالة: الإشعارات مفعّلة على هذا الجهاز ✓'
+        : (Notification.permission === 'denied'
+          ? 'الحالة: الإذن مرفوض من المتصفح — فعّله من إعدادات الموقع.'
+          : 'الحالة: غير مفعّلة على هذا الجهاز.')
+    } catch { pushStatus.textContent = 'تعذر قراءة حالة الإشعارات.' }
+  }
+  document.getElementById('push-enable-btn').addEventListener('click', async () => {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('المتصفح لا يدعم push — على آيفون أضف التطبيق للشاشة الرئيسية (iOS 16.4+).')
+      }
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') throw new Error('لم يُمنح إذن الإشعارات.')
+      const { publicKey } = await apiFetch('/api/push/vapid-public')
+      const reg = await navigator.serviceWorker.ready
+      const keyBytes = Uint8Array.from(
+        atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')
+          + '='.repeat((4 - (publicKey.length % 4)) % 4)),
+        (c) => c.charCodeAt(0))
+      let sub = await reg.pushManager.getSubscription()
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true, applicationServerKey: keyBytes,
+        })
+      }
+      await apiFetch('/api/push/subscribe', {
+        method: 'POST',
+        body: { user_id: getUserId(), subscription: sub.toJSON() },
+      })
+      showExtra('فُعّلت الإشعارات على هذا الجهاز.')
+      refreshPushStatus()
+    } catch (err) { showExtra(err.message, false) }
+  })
+  document.getElementById('push-disable-btn').addEventListener('click', async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      if (sub) {
+        await apiFetch('/api/push/unsubscribe', {
+          method: 'POST', body: { endpoint: sub.endpoint },
+        }).catch(() => {})
+        await sub.unsubscribe()
+      }
+      showExtra('أُوقفت الإشعارات على هذا الجهاز.')
+      refreshPushStatus()
+    } catch (err) { showExtra(err.message, false) }
+  })
+
+  const deviceList = document.getElementById('device-list')
+  async function refreshDevices() {
+    try {
+      const { devices } = await apiFetch('/bridge/devices')
+      deviceList.replaceChildren()
+      if (!devices.length) {
+        deviceList.textContent = 'لا رموز أجهزة بعد.'
+        return
+      }
+      for (const d of devices) {
+        const row = document.createElement('div')
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;'
+        const label = document.createElement('span')
+        label.textContent = `#${d.id} ${d.label || 'جهاز'}${d.revoked_at ? ' — ملغى' : ''}`
+        row.appendChild(label)
+        if (!d.revoked_at) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.textContent = 'إلغاء'
+          btn.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:8px;padding:5px 12px;cursor:pointer;font-size:12px;'
+          btn.addEventListener('click', async () => {
+            try {
+              await apiFetch(`/bridge/devices/${d.id}/revoke`,
+                { method: 'POST', body: {} })
+              showExtra(`أُلغي رمز الجهاز #${d.id} فوراً.`)
+              refreshDevices()
+            } catch (err) { showExtra(err.message, false) }
+          })
+          row.appendChild(btn)
+        }
+        deviceList.appendChild(row)
+      }
+    } catch (err) {
+      deviceList.textContent = err.message.includes('master')
+        ? 'إدارة الأجهزة بالرمز الرئيسي فقط — المحفوظ هنا رمز جهاز.'
+        : ''
+    }
+  }
+  document.getElementById('device-create-btn').addEventListener('click', async () => {
+    try {
+      const label = document.getElementById('device-label').value.trim() || 'جهاز'
+      const created = await apiFetch('/bridge/devices', {
+        method: 'POST', body: { label, user_id: getUserId() },
+      })
+      const box = document.getElementById('device-new-token')
+      box.textContent = created.token
+      box.style.display = 'block'
+      showExtra('انسخ الرمز الآن إلى إعدادات الجهاز الآخر — لن يظهر مجدداً.')
+      refreshDevices()
+    } catch (err) { showExtra(err.message, false) }
+  })
+
+  document.getElementById('export-btn').addEventListener('click', async () => {
+    try {
+      const data = await apiFetch(
+        `/bridge/export?user=${encodeURIComponent(getUserId())}`)
+      const blob = new Blob([JSON.stringify(data, null, 2)],
+        { type: 'application/json' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = 'rouks-export.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      showExtra('نُزّلت النسخة الاحتياطية.')
+    } catch (err) { showExtra(err.message, false) }
+  })
+  const importFile = document.getElementById('import-file')
+  document.getElementById('import-btn').addEventListener('click',
+    () => importFile.click())
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files && importFile.files[0]
+    importFile.value = ''
+    if (!file) return
+    try {
+      if (file.size > 512 * 1024) throw new Error('ملف الاستيراد أكبر من 512KB.')
+      const data = JSON.parse(await file.text())
+      if (!data.user_id) data.user_id = getUserId()
+      const result = await apiFetch('/bridge/import',
+        { method: 'POST', body: data })
+      const c = result.imported || {}
+      showExtra(`استُورد: ${c.notes || 0} ملاحظة، ${c.facts || 0} حقيقة، ${c.ideas || 0} فكرة (تُخطي ${c.skipped || 0} مكرر، رُفض ${c.rejected || 0}).`)
+    } catch (err) { showExtra('تعذر الاستيراد: ' + err.message, false) }
+  })
+
+  // ---------- موجة ج: وسائط (صوت/صورة/رؤية/نطق) ----------
+  let lastAssistantText = ''
+  const mediaBusy = (busy) => { if (!isBusy) setBusy(busy) }
+  const addImageUI = (dataUrl, caption) => {
+    const bubble = document.createElement('div')
+    bubble.style.cssText = style.aiBubble
+    const img = document.createElement('img')
+    img.src = dataUrl
+    img.alt = caption || 'صورة مولّدة'
+    img.style.cssText = 'max-width:100%;border-radius:12px;display:block;'
+    bubble.appendChild(img)
+    if (caption) {
+      const cap = document.createElement('div')
+      cap.textContent = caption
+      cap.style.cssText = 'font-size:12px;color:#64748b;margin-top:6px;'
+      bubble.appendChild(cap)
+    }
+    chatBox.appendChild(bubble)
+    scrollToBottom()
+  }
+  async function generateImage(prompt) {
+    const typing = showTyping('جارٍ توليد الصورة (Flux)…')
+    try {
+      const out = await apiFetch('/api/media/image', {
+        method: 'POST', body: { prompt, user_id: getUserId() },
+      })
+      addImageUI(`data:${out.mime || 'image/jpeg'};base64,${out.image_base64}`,
+        `صورة مولّدة: ${prompt}`)
+      try { await saveMessage('assistant', `[صورة مولّدة: ${prompt}]`) } catch { /* تجاهل */ }
+    } finally { typing.remove() }
+  }
+  document.getElementById('image-btn').addEventListener('click', async () => {
+    const prompt = input.value.trim()
+    if (!prompt) { addMessageUI('assistant', 'اكتب وصف الصورة في خانة الإدخال ثم اضغط 🖼️.', Date.now()); return }
+    mediaBusy(true)
+    try { await generateImage(prompt); input.value = '' }
+    catch (err) { addMessageUI('assistant', `❌ تعذر توليد الصورة: ${err.message}`, Date.now()) }
+    finally { mediaBusy(false) }
+  })
+
+  const visionFile = document.getElementById('vision-file')
+  document.getElementById('vision-btn').addEventListener('click',
+    () => visionFile.click())
+  visionFile.addEventListener('change', async () => {
+    const file = visionFile.files && visionFile.files[0]
+    visionFile.value = ''
+    if (!file) return
+    mediaBusy(true)
+    const typing = showTyping('جارٍ فهم الصورة…')
+    try {
+      // تصغير على الجهاز حتى لا تتجاوز حد الخادم (~1MB)
+      const bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(bitmap.width * scale)
+      canvas.height = Math.round(bitmap.height * scale)
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
+      const question = input.value.trim()
+      const out = await apiFetch('/api/media/vision', {
+        method: 'POST',
+        body: {
+          image_base64: await blobToBase64(blob), mime: 'image/jpeg',
+          question: question || 'Describe this image in detail, in Arabic if possible.',
+          user_id: getUserId(),
+        },
+      })
+      // وصف الصورة بيانات تُعرض فقط — لا يُغذى للنموذج تلقائياً.
+      addMessageUI('assistant',
+        `وصف الصورة (بيانات من نموذج رؤية، راجعها بنفسك):\n${out.description}`,
+        Date.now())
+      try { await saveMessage('assistant', `[وصف صورة] ${out.description}`) } catch { /* تجاهل */ }
+    } catch (err) {
+      addMessageUI('assistant', `❌ تعذر فهم الصورة: ${err.message}`, Date.now())
+    } finally { typing.remove(); mediaBusy(false) }
+  })
+
+  let recorder = null
+  let recordChunks = []
+  let recordTimer = null
+  const micBtn = document.getElementById('mic-btn')
+  micBtn.addEventListener('click', async () => {
+    if (recorder && recorder.state === 'recording') { recorder.stop(); return }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mime = ['audio/webm', 'audio/mp4', 'audio/ogg']
+        .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m))
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      recordChunks = []
+      recorder.addEventListener('dataavailable', (e) => {
+        if (e.data && e.data.size) recordChunks.push(e.data)
+      })
+      recorder.addEventListener('stop', async () => {
+        clearTimeout(recordTimer)
+        micBtn.textContent = '🎙️'
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(recordChunks,
+          { type: (recorder && recorder.mimeType) || 'audio/webm' })
+        recorder = null
+        if (!blob.size) return
+        mediaBusy(true)
+        const typing = showTyping('جارٍ تفريغ الصوت (Whisper)…')
+        try {
+          const out = await apiFetch('/api/media/transcribe', {
+            method: 'POST',
+            body: {
+              audio_base64: await blobToBase64(blob),
+              mime: blob.type.split(';')[0], user_id: getUserId(),
+            },
+          })
+          // النص المفرّغ بيانات لمراجعتك في خانة الإدخال — لا يُرسل وحده.
+          input.value = out.text.slice(0, MAX_MESSAGE_LENGTH)
+          input.focus()
+          addMessageUI('assistant',
+            'فرّغت الصوت ووضعت النص في خانة الإدخال — راجعه ثم أرسله إن صح.', Date.now())
+        } catch (err) {
+          addMessageUI('assistant', `❌ تعذر تفريغ الصوت: ${err.message}`, Date.now())
+        } finally { typing.remove(); mediaBusy(false) }
+      })
+      recorder.start()
+      micBtn.textContent = '⏹️'
+      recordTimer = setTimeout(() => {
+        if (recorder && recorder.state === 'recording') recorder.stop()
+      }, 60000) // حد 60 ثانية
+    } catch (err) {
+      addMessageUI('assistant', `❌ تعذر فتح الميكروفون: ${err.message}`, Date.now())
+    }
+  })
+
+  document.getElementById('speak-btn').addEventListener('click', async () => {
+    const text = (lastAssistantText || '').trim()
+    if (!text) {
+      addMessageUI('assistant', 'لا رد سابق لنطقه بعد.', Date.now())
+      return
+    }
+    const arabic = (text.match(/[\u0600-\u06FF]/g) || []).length
+    const letters = text.replace(/[^A-Za-z\u0600-\u06FF]/g, '').length
+    // لا نموذج نطق عربي في Workers AI — العربي بنطق الجهاز، وغيره خادمياً.
+    if (letters && arabic / letters > 0.3) {
+      if ('speechSynthesis' in window) {
+        speechSynthesis.cancel()
+        const utter = new SpeechSynthesisUtterance(text.slice(0, 1000))
+        utter.lang = 'ar-SA'
+        speechSynthesis.speak(utter)
+      } else {
+        addMessageUI('assistant', 'نطق الجهاز غير متاح في هذا المتصفح.', Date.now())
+      }
+      return
+    }
+    try {
+      const out = await apiFetch('/api/media/tts', {
+        method: 'POST', body: { text: text.slice(0, 500), user_id: getUserId() },
+      })
+      const audio = new Audio(`data:${out.mime || 'audio/mpeg'};base64,${out.audio_base64}`)
+      await audio.play()
+    } catch (err) {
+      addMessageUI('assistant', `❌ تعذر النطق: ${err.message}`, Date.now())
+    }
+  })
+
+
 
   // لا اتصال WebSocket دائم هنا: كل رسالة تفتح اتصالها الخاص في sendMessage
   // (askAgent). الاتصال الدائم السابق كان بلا رمز ولا user ولا غرض،
@@ -419,10 +796,13 @@ async function renderChat() {
       try { await saveMessage('user', text) } catch (e) { console.warn('تعذر حفظ الرسالة محلياً:', e) }
       input.value = ''
 
-      // رسم الصور: وكيل WebSocket هذا لا يرسم صوراً. أخبر المستخدم بذلك بدلاً من كود ناقص "...".
+      // رسم الصور (موجة ج): «ارسم ...» يولّد صورة Flux عبر واجهة الوسائط.
       if (/^\s*ارسم/.test(text)) {
-        addMessageUI('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا. الوكيل يجيب نصاً وكوداً فقط. لرسم صورة، استخدم مسار /api/image في عامل HTTP منفصل.', Date.now())
-        try { await saveMessage('assistant', 'رسم الصور غير متاح في وكيل WebSocket هذا.') } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
+        const prompt = text.replace(/^\s*ارسم\s*/, '').trim() || text
+        try { await generateImage(prompt) }
+        catch (err) {
+          addMessageUI('assistant', `❌ تعذر توليد الصورة: ${err.message}`, Date.now())
+        }
         return
       }
 
@@ -439,6 +819,7 @@ async function renderChat() {
         return
       }
       addMessageUI('assistant', reply, Date.now())
+      lastAssistantText = reply
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
       chatHistory = chatHistory.slice(-12) // سقف ذاكرة (F-22) — يُرسل آخر 6 فقط أصلاً
       try { await saveMessage('assistant', reply) } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }

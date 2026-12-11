@@ -1,7 +1,7 @@
 // Rouks service worker (F-21) — كان هذا الملف نسخة من المانيفست خطأً،
 // فلا عمل دون اتصال فعلياً. الآن: ثابت الموقع في ذاكرة مؤقتة، والتنقل
 // شبكة أولاً مع رجوع للمخزّن، وطلبات الخادم (WebSocket/API) لا تُمس.
-const CACHE = 'rouks-v2';
+const CACHE = 'rouks-v3';
 const CORE = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -44,5 +44,32 @@ self.addEventListener('fetch', (event) => {
       }).catch(() => cached);
       return cached || network;
     })
+  );
+});
+
+// push حقيقي (موجة ج 8): إشعار من الخادم بعد اشتراك أحمد بموافقته فقط.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = typeof data.title === 'string' ? data.title.slice(0, 80) : 'Rouks';
+  const body = typeof data.body === 'string' ? data.body.slice(0, 240) : '';
+  const url = typeof data.url === 'string' && data.url.startsWith('/')
+    ? data.url.slice(0, 200) : '/';
+  event.waitUntil(self.registration.showNotification(title, {
+    body, icon: '/icon.svg', badge: '/icon.svg', dir: 'rtl', lang: 'ar',
+    data: { url },
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((list) => {
+        for (const client of list) {
+          if ('focus' in client) return client.focus();
+        }
+        return clients.openWindow(url);
+      })
   );
 });

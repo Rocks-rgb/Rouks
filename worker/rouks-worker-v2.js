@@ -1835,13 +1835,44 @@ async function toolWebSearch(env, args) {
 // فائدة وكسر لمهام خاصة. الإجبار: tool_choice قسري عند Groq/Gemini
 // + بوابة خادمية تنفذ البحث بنفسها إن لم يستدعه النموذج، فلا جواب
 // قبل مصدر. بلا مصدر صالح: «لا أعرف» خادمية لا نص نموذج مخترع.
+// SUPPLIED-CONTENT-START
+// محتوى مزوّد من المستخدم (كود/نص/رسالة يطلب تحليله أو شرحه أو
+// تلخيصه أو ترجمته أو إصلاحه) لا يحتاج مصدراً خارجياً: كلمات محفزة
+// داخل الكود نفسه (now/current/price/الآن) كانت تُطلق البوابة خطأً
+// فتحجب تحليل كود أحمد (2026-12-11). القاعدة: طلب مهمة على محتوى
+// مزوّد يمر مباشرة (الأدوات تبقى متاحة للنموذج طوعاً إن احتاج
+// مصدراً)، وكود بلا سؤال يُصنّف بنثره فقط بعد نزع أسطر الكود،
+// والبوابة باقية للسؤال الخارجي الجاري وحده.
+function stripCodeLines(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split('\n')
+    .filter((line) => !/^\s*(def |class |import |from \S+ import|function\b|const |let |var |if\s*\(|for\s*\(|while\s*\(|return\b|print\(|#include|<\/?[a-zA-Z][^>]*>|\/\/|#)/.test(line)
+      && !/[;{}]\s*$/.test(line)
+      && !/^\s*[\w.\[\]]+\s*=\s*\S/.test(line)
+      && !/^\s{2,}\S/.test(line))
+    .join('\n');
+}
+function isSuppliedContentTask(text) {
+  const t = String(text || '');
+  const verb = /(حلّل|حلل|اشرح|لخّص|لخص|ترجم|أصلح|اصلح|راجع|قيّم|قيم|ماذا يفعل|ما هذا|explain|analyze|analyse|summarize|translate|fix|review|debug)/i.test(t);
+  if (!verb) return false;
+  const demonstrative = /(هذا|هذه|التالي|التالية|الكود|النص|الرسالة|المقال|this|the following|the code|the text)/i.test(t);
+  const supplied = t.length > 400 || t.includes('```')
+    || stripCodeLines(t).length < t.length * 0.6;
+  return demonstrative || supplied;
+}
 function classifyCurrentQuestion(text) {
-  const t = String(text || '').replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '');
-  if (/https?:\/\//i.test(t)) return false; // رابط معطى: مسار fetch_url
+  const raw = String(text || '');
+  if (/https?:\/\//i.test(raw)) return false; // رابط معطى: مسار fetch_url
+  if (isSuppliedContentTask(raw)) return false;
+  // كود بلا سؤال صريح: الكلمات المحفزة داخل الكود لا تُحسب.
+  const t = stripCodeLines(raw).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '');
   if (/(ملاحظاتي|مهامي|أفكاري|افكاري|قائمة الأفكار|احفظ|تذكّر أن|تذكر أن|اسمي|من أنا|ترجم|اكتب (قصة|قصيدة|شعر)|لخّص هذا|لخص هذا|ما معنى|اشرح مفهوم|كم يساوي\s*\d|احسب\s*\d)/.test(t)) return false;
-  return /(اليوم|الآن|الان|حالياً|حاليا|آخر الأخبار|اخر الاخبار|أخبار|اخبار|عاجل|مستجدات|مؤخراً|مؤخرا|هذا الأسبوع|هذا الاسبوع|هذا الشهر|هذه السنة|سعر|أسعار|اسعار|طقس|درجة الحرارة|مباراة|نتيجة المباراة|حدث اليوم|ماذا حدث|بورصة|أسهم اليوم|سعر الدولار|سعر الذهب|عملة|زلزال|انفجار|اغتيال|انتخابات|من هو رئيس|من هي رئيسة|رئيس الوزراء الحالي|الوزير الحالي|وفاة|توفي اليوم|كأس العالم|دوري|بطولة|موعد المباراة|جديد في|ما الجديد)/.test(t)
+  return /(اليوم|الآن|الان|حالياً|حاليا|آخر الأخبار|اخر الأخبار|أخبار|اخبار|عاجل|مستجدات|مؤخراً|مؤخرا|هذا الأسبوع|هذا الاسبوع|هذا الشهر|هذه السنة|سعر|أسعار|اسعار|طقس|درجة الحرارة|مباراة|نتيجة المباراة|حدث اليوم|ماذا حدث|بورصة|أسهم اليوم|سعر الدولار|سعر الذهب|عملة|زلزال|انفجار|اغتيال|انتخابات|من هو رئيس|من هي رئيسة|رئيس الوزراء الحالي|الوزير الحالي|وفاة|توفي اليوم|كأس العالم|دوري|بطولة|موعد المباراة|جديد في|ما الجديد)/.test(t)
     || /\b(today|now|latest|breaking|news|price|weather|score|current|recently|exchange rate|stock market)\b/i.test(t);
 }
+// SUPPLIED-CONTENT-END
 // ادعاءات حساسة (تعريف ضيق): صحة/دواء، قانون، مال/استثمار، انتخابات،
 // ضحايا/كوارث/عنف جارٍ. وحدها تستحق فحصاً متقاطعاً Groq↔Gemini.
 function isSensitiveClaim(text) {

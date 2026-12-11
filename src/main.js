@@ -200,12 +200,23 @@ mdStyles.textContent = `
   .rouks-progress-track { height:10px; background:var(--rk-soft-bg); border-radius:999px; overflow:hidden; }
   .rouks-progress-bar { height:100%; width:0; background:linear-gradient(90deg,#2563eb,#7c3aed); border-radius:999px; transition: width .2s ease; }
   .rouks-bubble { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
-  .rouks-msg-actions { display:flex; justify-content:flex-end; margin-top:6px; }
-  .rouks-copy-btn { min-height:40px; min-width:64px; padding:6px 12px; border-radius:999px; border:1px solid rgba(100,116,139,.45); background:transparent; color:inherit; font-size:12px; cursor:pointer; opacity:.8; font-family:system-ui,sans-serif; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .12s ease, transform .12s ease; }
-  .rouks-copy-btn:active { transform: scale(.96); opacity:1; }
+  .rouks-msg-actions { display:flex; justify-content:flex-end; margin-top:4px; }
+  /* أيقونة نسخ تفاعلية (اختيار 2026-12-11 بدل حبة النسخ): دائرة
+     شفافة بأيقونة مربعين، تنضغط بحركة عند اللمس وتتحول لعلامة صح
+     خضراء نابضة عند نجاح النسخ. */
+  .rouks-copy-btn { position:relative; width:48px; height:48px; min-width:48px; min-height:48px; padding:0; border-radius:50%; border:none; background:transparent; color:inherit; cursor:pointer; opacity:.75; display:inline-flex; align-items:center; justify-content:center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select:none; -webkit-user-select:none; transition: opacity .15s ease, transform .15s ease, background-color .15s ease, color .15s ease; }
+  .rouks-copy-btn svg { width:22px; height:22px; pointer-events:none; }
+  .rouks-copy-btn:hover { opacity:1; background:rgba(100,116,139,.16); }
+  .rouks-copy-btn:active { transform: scale(.86); opacity:1; background:rgba(100,116,139,.28); }
+  .rouks-copy-btn.rouks-copied { background:#16a34a; color:#fff; opacity:1; animation: rouks-copy-pop .45s ease; }
+  @keyframes rouks-copy-pop { 0% { transform: scale(.8); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .rouks-copy-btn { transition:none; } .rouks-copy-btn.rouks-copied { animation:none; } }
   .rouks-copy-btn:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; opacity:1; }
   .markdown-content pre { position: relative; }
-  .rouks-code-copy { position:absolute; top:6px; inset-inline-end:6px; min-height:36px; padding:4px 10px; border-radius:8px; border:1px solid rgba(248,250,252,.4); background:rgba(15,23,42,.85); color:#f8fafc; font-size:11px; cursor:pointer; font-family:system-ui,sans-serif; }
+  .rouks-code-copy { position:absolute; top:6px; inset-inline-end:6px; width:40px; height:40px; min-width:40px; min-height:40px; padding:0; border-radius:50%; border:none; background:rgba(15,23,42,.85); color:#f8fafc; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .15s ease, background-color .15s ease; }
+  .rouks-code-copy svg { width:19px; height:19px; pointer-events:none; }
+  .rouks-code-copy:active { transform: scale(.86); }
+  .rouks-code-copy.rouks-copied { background:#16a34a; color:#fff; animation: rouks-copy-pop .45s ease; }
   #msg-menu-scrim { position:fixed; inset:0; z-index:39; display:none; background:rgba(0,0,0,.45); }
   #msg-context-menu { position:fixed; z-index:40; display:none; background:var(--rk-menu-bg); color:var(--rk-menu-text); border-radius:22px; box-shadow:0 16px 40px rgba(0,0,0,.45); padding:4px 0; width:min(320px,86vw); direction:rtl; font-family:system-ui,sans-serif; overflow:hidden; }
   #msg-context-menu button { display:flex; align-items:center; gap:14px; width:100%; min-height:54px; padding:12px 18px; background:transparent; border:none; border-bottom:1px solid var(--rk-menu-sep); color:inherit; font-size:16px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; box-sizing:border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -712,6 +723,48 @@ const COPY_LONG_PRESS_MS = 550;
 const COPY_LONG_PRESS_MOVE_PX = 12;
 // COPY-LOGIC-END
 
+// مرآة مصنّف العامل (قاعدة المرآة 2026-12-11): محتوى مزوّد من
+// المستخدم يمر دون بوابة مصدر؛ العميل يستخدمه لمؤشر كتابة صادق فقط،
+// والقرار الخادمي في العامل هو الحاكم.
+// SUPPLIED-CONTENT-START
+// محتوى مزوّد من المستخدم (كود/نص/رسالة يطلب تحليله أو شرحه أو
+// تلخيصه أو ترجمته أو إصلاحه) لا يحتاج مصدراً خارجياً: كلمات محفزة
+// داخل الكود نفسه (now/current/price/الآن) كانت تُطلق البوابة خطأً
+// فتحجب تحليل كود أحمد (2026-12-11). القاعدة: طلب مهمة على محتوى
+// مزوّد يمر مباشرة (الأدوات تبقى متاحة للنموذج طوعاً إن احتاج
+// مصدراً)، وكود بلا سؤال يُصنّف بنثره فقط بعد نزع أسطر الكود،
+// والبوابة باقية للسؤال الخارجي الجاري وحده.
+function stripCodeLines(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split('\n')
+    .filter((line) => !/^\s*(def |class |import |from \S+ import|function\b|const |let |var |if\s*\(|for\s*\(|while\s*\(|return\b|print\(|#include|<\/?[a-zA-Z][^>]*>|\/\/|#)/.test(line)
+      && !/[;{}]\s*$/.test(line)
+      && !/^\s*[\w.\[\]]+\s*=\s*\S/.test(line)
+      && !/^\s{2,}\S/.test(line))
+    .join('\n');
+}
+function isSuppliedContentTask(text) {
+  const t = String(text || '');
+  const verb = /(حلّل|حلل|اشرح|لخّص|لخص|ترجم|أصلح|اصلح|راجع|قيّم|قيم|ماذا يفعل|ما هذا|explain|analyze|analyse|summarize|translate|fix|review|debug)/i.test(t);
+  if (!verb) return false;
+  const demonstrative = /(هذا|هذه|التالي|التالية|الكود|النص|الرسالة|المقال|this|the following|the code|the text)/i.test(t);
+  const supplied = t.length > 400 || t.includes('```')
+    || stripCodeLines(t).length < t.length * 0.6;
+  return demonstrative || supplied;
+}
+function classifyCurrentQuestion(text) {
+  const raw = String(text || '');
+  if (/https?:\/\//i.test(raw)) return false; // رابط معطى: مسار fetch_url
+  if (isSuppliedContentTask(raw)) return false;
+  // كود بلا سؤال صريح: الكلمات المحفزة داخل الكود لا تُحسب.
+  const t = stripCodeLines(raw).replace(/[ً-ٰٟ]/g, '').replace(/ـ/g, '');
+  if (/(ملاحظاتي|مهامي|أفكاري|افكاري|قائمة الأفكار|احفظ|تذكّر أن|تذكر أن|اسمي|من أنا|ترجم|اكتب (قصة|قصيدة|شعر)|لخّص هذا|لخص هذا|ما معنى|اشرح مفهوم|كم يساوي\s*\d|احسب\s*\d)/.test(t)) return false;
+  return /(اليوم|الآن|الان|حالياً|حاليا|آخر الأخبار|اخر الأخبار|أخبار|اخبار|عاجل|مستجدات|مؤخراً|مؤخرا|هذا الأسبوع|هذا الاسبوع|هذا الشهر|هذه السنة|سعر|أسعار|اسعار|طقس|درجة الحرارة|مباراة|نتيجة المباراة|حدث اليوم|ماذا حدث|بورصة|أسهم اليوم|سعر الدولار|سعر الذهب|عملة|زلزال|انفجار|اغتيال|انتخابات|من هو رئيس|من هي رئيسة|رئيس الوزراء الحالي|الوزير الحالي|وفاة|توفي اليوم|كأس العالم|دوري|بطولة|موعد المباراة|جديد في|ما الجديد)/.test(t)
+    || /\b(today|now|latest|breaking|news|price|weather|score|current|recently|exchange rate|stock market)\b/i.test(t);
+}
+// SUPPLIED-CONTENT-END
+
 function renderLogin() {
   isAppUnlocked = false
   app.innerHTML = `
@@ -1005,8 +1058,11 @@ async function renderChat() {
       const ta = document.createElement('textarea')
       ta.value = value
       ta.setAttribute('readonly', '')
-      ta.style.cssText = 'position:fixed;top:0;opacity:0;'
+      // داخل إطار العرض ومركّز: أندرويد يرفض execCommand لحقل مخفي
+      // أو غير مركّز، فكان السقوط صامتاً ويبدو الزر غير تفاعلي.
+      ta.style.cssText = 'position:fixed;bottom:0;left:0;width:2em;height:2em;opacity:.01;'
       document.body.appendChild(ta)
+      ta.focus()
       ta.select()
       ta.setSelectionRange(0, value.length)
       const ok = document.execCommand('copy')
@@ -1027,20 +1083,32 @@ async function renderChat() {
     showCopyToast('تعذر النسخ في هذا المتصفح — حدّد النص يدوياً وانسخه.')
     return false
   }
+  // أيقونات ثابتة من الكود فقط — لا بيانات مستخدم في هذا HTML.
+  const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>'
   const makeCopyButton = (getText, sourceEl, label = 'نسخ') => {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'rouks-copy-btn'
-    btn.textContent = `⧉ ${label}`
+    btn.innerHTML = COPY_ICON
+    btn.title = label
     btn.setAttribute('aria-label', label === 'نسخ' ? 'نسخ الرسالة كاملة' : label)
     btn.addEventListener('click', async (e) => {
       e.stopPropagation()
-      const ok = await copyTextToClipboard(getText(), sourceEl)
-      if (ok) {
-        btn.textContent = 'نُسخ ✓'
-        showCopyToast('نُسخ ✓')
-        setTimeout(() => { btn.textContent = `⧉ ${label}` }, 1600)
-      }
+      if (btn.disabled) return
+      btn.disabled = true
+      try {
+        const ok = await copyTextToClipboard(getText(), sourceEl)
+        if (ok) {
+          btn.classList.add('rouks-copied')
+          btn.innerHTML = CHECK_ICON
+          showCopyToast('نُسخ ✓')
+          setTimeout(() => {
+            btn.classList.remove('rouks-copied')
+            btn.innerHTML = COPY_ICON
+          }, 1600)
+        }
+      } finally { btn.disabled = false }
     })
     return btn
   }
@@ -1196,6 +1264,8 @@ async function renderChat() {
   chatBox.addEventListener('scroll', closeContextMenu, { passive: true })
   const attachCopyGestures = (bubble, fullText, role = 'assistant') => {
     bubble.addEventListener('contextmenu', (e) => {
+      // ضغط مطوّل على زر النسخ نفسه لا يفتح القائمة — الزر ينفّذ نسخه.
+      if (e.target.closest('button, a')) { e.preventDefault(); return }
       e.preventDefault()
       openContextMenu(e.clientX, e.clientY, fullText, bubble, role)
     })
@@ -2175,7 +2245,11 @@ async function renderChat() {
         return
       }
 
-      const typing = showTyping('جاري التفكير في السحابة...')
+      const typing = showTyping(isSuppliedContentTask(text)
+        ? 'جارٍ تحليل ما أرسلته...'
+        : classifyCurrentQuestion(text)
+          ? 'جارٍ البحث في المصادر...'
+          : 'جاري التفكير في السحابة...')
       let reply
       try {
         reply = await askAgent(text, typing)

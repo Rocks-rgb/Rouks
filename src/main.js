@@ -27,6 +27,15 @@
 //      أجهزة بالرمز الرئيسي، تصدير/استيراد). نص الصوت ووصف الصورة
 //      بيانات تُعرض لمراجعة أحمد ولا تُرسل للنموذج تلقائياً. النطق
 //      العربي بنطق الجهاز (لا نموذج عربي في Workers AI).
+//   M12 بند 13 (2026-12-11): زر وسائط واحد 📎 يفتح ورقة اختيار عربية
+//      (صورة معرض/كاميرا مع معاينة وتصغير، فيديو حتى 60ث/50MB
+//      باستخراج حتى 4 إطارات عميلاً وفهم إطارات فقط بلا صوت/حركة،
+//      تسجيل صوتي بعدّاد وإلغاء/إرسال ونص لمراجعة أحمد، توليد صورة،
+//      نطق آخر رد + خيار نطق الردود، QR) — أزرار الوسائط المتفرقة
+//      القديمة جُمعت في الورقة ولم تُلغَ وظائفها. نسخ الرسائل: زر
+//      نسخ على كل رسالة + قائمة ضغط مطوّل/نقر أيمن (الرسالة/المحدد)
+//      + زر نسخ داخل كل كتلة كود + تأكيد «نُسخ» وسقوط صادق عند رفض
+//      الحافظة (تحديد تلقائي). حقول الرمز خارج مسار النسخ تماماً.
 // التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
 // ============================================================
 
@@ -141,6 +150,38 @@ mdStyles.textContent = `
   .markdown-content p { margin: 0 0 12px 0; }
   .markdown-content p:last-child { margin-bottom: 0; }
   .msg-time { display: block; font-size: 11px; opacity: 0.6; margin-top: 6px; }
+  .rouks-touch { min-width: 48px; min-height: 48px; }
+  .rouks-press { transition: transform .12s ease, background-color .12s ease, opacity .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .rouks-press:active { transform: scale(.96); }
+  .rouks-press:focus-visible, .rouks-sheet-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  .rouks-sheet-btn { display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; min-height:56px; padding:12px 14px; background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; border-radius:14px; font-size:15px; font-weight:bold; cursor:pointer; text-align:right; font-family:system-ui,sans-serif; transition: transform .12s ease, background-color .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .rouks-sheet-btn:active { transform: scale(.98); background:#e0e7ff; }
+  .rouks-sheet-btn small { display:block; font-size:12px; font-weight:normal; color:#475569; margin-top:2px; line-height:1.6; }
+  .rouks-overlay { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:30; display:none; align-items:flex-end; justify-content:center; }
+  .rouks-panel { background:white; border-radius:20px 20px 0 0; padding:18px; width:100%; max-width:520px; max-height:92vh; overflow-y:auto; box-sizing:border-box; font-family:system-ui,sans-serif; direction:rtl; text-align:right; box-shadow:0 -8px 32px rgba(0,0,0,.25); }
+  @media (min-width: 640px) { .rouks-overlay { align-items:center; padding:24px; } .rouks-panel { border-radius:20px; } }
+  .rouks-typing-dots::after { content:'…'; animation: rouks-dots 1.2s steps(4) infinite; }
+  @keyframes rouks-dots { 0% { opacity:.2; } 50% { opacity:1; } 100% { opacity:.2; } }
+  .rouks-rec-dot { width:16px; height:16px; border-radius:50%; background:#dc2626; display:inline-block; animation: rouks-pulse 1s ease-in-out infinite; }
+  @keyframes rouks-pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(.8); } }
+  .rouks-progress-track { height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+  .rouks-progress-bar { height:100%; width:0; background:linear-gradient(90deg,#2563eb,#7c3aed); border-radius:999px; transition: width .2s ease; }
+  .rouks-bubble { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
+  .rouks-msg-actions { display:flex; justify-content:flex-end; margin-top:6px; }
+  .rouks-copy-btn { min-height:40px; min-width:64px; padding:6px 12px; border-radius:999px; border:1px solid rgba(100,116,139,.45); background:transparent; color:inherit; font-size:12px; cursor:pointer; opacity:.8; font-family:system-ui,sans-serif; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: opacity .12s ease, transform .12s ease; }
+  .rouks-copy-btn:active { transform: scale(.96); opacity:1; }
+  .rouks-copy-btn:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; opacity:1; }
+  .markdown-content pre { position: relative; }
+  .rouks-code-copy { position:absolute; top:6px; inset-inline-end:6px; min-height:36px; padding:4px 10px; border-radius:8px; border:1px solid rgba(248,250,252,.4); background:rgba(15,23,42,.85); color:#f8fafc; font-size:11px; cursor:pointer; font-family:system-ui,sans-serif; }
+  #msg-context-menu { position:fixed; z-index:40; display:none; background:white; border:1px solid #cbd5e1; border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.25); padding:6px; min-width:180px; direction:rtl; font-family:system-ui,sans-serif; }
+  #msg-context-menu button { display:block; width:100%; min-height:48px; padding:10px 14px; background:transparent; border:none; border-radius:10px; color:#1e293b; font-size:15px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; }
+  #msg-context-menu button:active { background:#e0e7ff; }
+  #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:#1e293b; color:white; padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
+  @media (prefers-reduced-motion: reduce) {
+    .rouks-press, .rouks-sheet-btn, .rouks-progress-bar { transition: none; }
+    .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
+    .rouks-typing-dots::after, .rouks-rec-dot { animation: none; }
+  }
 `
 document.head.appendChild(mdStyles)
 
@@ -155,7 +196,7 @@ const style = {
   input: 'flex:1;padding:14px 0;border:none;outline:none;font-size:16px;background:transparent;min-width:0;',
   sendBtn: 'background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:19px;flex-shrink:0;box-shadow:0 4px 12px rgba(37,99,235,.35);',
   logoutBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:12px;',
-  settingsBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;'
+  settingsBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;'
 }
 
 function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
@@ -435,6 +476,131 @@ function qrMatrix(text) {
 }
 // QR-ENCODER-END
 
+// MEDIA-LOGIC-START
+// منطق وسائط نقي (بند 13) بلا DOM — قابل للاستخراج والاختبار في
+// الحزام. الحدود مرآة لثوابت الخادم (MEDIA_CAPS وسقوف base64 في
+// rouks-worker-v2.js): أي تغيير هنا يجب أن يقابله تغيير هناك.
+const MEDIA_LIMITS = Object.freeze({
+  imageOriginalMaxBytes: 20 * 1024 * 1024, // رفض قبل فك الترميز
+  imageMaxDim: 1024,                       // تصغير عميل قبل الرفع
+  imageJpegQuality: 0.85,
+  imageUploadMaxBytes: 1024 * 1024,        // ~1MB (خادم: 1.4M حرف b64)
+  videoFileMaxBytes: 50 * 1024 * 1024,     // ملف محلي فقط، لا يُرفع
+  videoDurationMaxSeconds: 60,
+  videoFramesMax: 4,                       // خادم: VIDEO_FRAMES_MAX
+  videoFrameMaxDim: 640,
+  videoFrameJpegQuality: 0.7,
+  videoFrameUploadMaxBytes: 300 * 1024,    // خادم: 400k حرف b64/إطار
+  audioDurationMaxSeconds: 60,
+  audioUploadMaxBytes: 2 * 1024 * 1024,    // خادم: 2.8M حرف b64
+});
+function mediaFormatBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return '؟';
+  if (n < 1024) return `${Math.round(n)} بايت`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} كيلوبايت`;
+  return `${(n / (1024 * 1024)).toFixed(1)} ميغابايت`;
+}
+function mediaFormatDuration(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '؟:؟؟';
+  const t = Math.floor(sec);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+function mediaDownscaleDims(w, h, maxDim) {
+  if (!(w > 0) || !(h > 0) || !(maxDim > 0)) return null;
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+  };
+}
+function mediaValidateImageMeta({ type, size } = {}) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+    return { ok: false, error: 'نوع الصورة غير مدعوم — اختر JPEG أو PNG أو WebP (صور HEIC من آيفون تحتاج تحويلاً أولاً).' };
+  }
+  if (!(size > 0)) return { ok: false, error: 'ملف الصورة فارغ.' };
+  if (size > MEDIA_LIMITS.imageOriginalMaxBytes) {
+    return { ok: false, error: `الصورة أكبر من حد ${mediaFormatBytes(MEDIA_LIMITS.imageOriginalMaxBytes)} (${mediaFormatBytes(size)}) — اختر صورة أصغر.` };
+  }
+  return { ok: true };
+}
+function mediaValidateVideoFile({ type, size } = {}) {
+  if (typeof type !== 'string' || !type.startsWith('video/')) {
+    return { ok: false, error: 'الملف المختار ليس فيديو.' };
+  }
+  if (!(size > 0)) return { ok: false, error: 'ملف الفيديو فارغ.' };
+  if (size > MEDIA_LIMITS.videoFileMaxBytes) {
+    return { ok: false, error: `الفيديو أكبر من حد ${mediaFormatBytes(MEDIA_LIMITS.videoFileMaxBytes)} (${mediaFormatBytes(size)}) — اختر فيديو أقصر أو أصغر. الفيديو نفسه لا يُرفع؛ تُستخرج منه إطارات على جهازك فقط.` };
+  }
+  return { ok: true };
+}
+function mediaValidateVideoDuration(duration) {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return { ok: false, error: 'تعذر قراءة مدة الفيديو في هذا المتصفح — جرّب ملف MP4 آخر.' };
+  }
+  if (duration > MEDIA_LIMITS.videoDurationMaxSeconds) {
+    return { ok: false, error: `مدة الفيديو ${mediaFormatDuration(duration)} تتجاوز حد ${MEDIA_LIMITS.videoDurationMaxSeconds} ثانية — قصّه أولاً ثم أعد المحاولة.` };
+  }
+  return { ok: true };
+}
+// أوقات إطارات موزعة على المدة، بعيدة عن أول/آخر لحظة (غالباً سوداء).
+function mediaFrameTimes(duration, count = MEDIA_LIMITS.videoFramesMax) {
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  const n = Math.max(1, Math.min(MEDIA_LIMITS.videoFramesMax, Math.floor(count) || 1));
+  if (duration <= 2 || n === 1) return [Math.round(duration * 5) / 10];
+  const fractions = [0.08, 0.38, 0.62, 0.92].slice(0, n);
+  const times = fractions.map((f) => Math.min(
+    Math.round(duration * f * 10) / 10, Math.max(0, duration - 0.1)));
+  return [...new Set(times)];
+}
+function mediaValidateAudioBlob({ size, durationSec } = {}) {
+  if (!(size > 0)) return { ok: false, error: 'التسجيل فارغ — لم يُلتقط صوت.' };
+  if (size > MEDIA_LIMITS.audioUploadMaxBytes) {
+    return { ok: false, error: `التسجيل أكبر من حد ${mediaFormatBytes(MEDIA_LIMITS.audioUploadMaxBytes)} — سجّل مقطعاً أقصر (حتى ${MEDIA_LIMITS.audioDurationMaxSeconds} ثانية).` };
+  }
+  if (Number.isFinite(durationSec)
+    && durationSec > MEDIA_LIMITS.audioDurationMaxSeconds + 2) {
+    return { ok: false, error: `التسجيل أطول من حد ${MEDIA_LIMITS.audioDurationMaxSeconds} ثانية.` };
+  }
+  return { ok: true };
+}
+function mediaIsArabicText(text) {
+  const t = String(text || '');
+  const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
+  const letters = t.replace(/[^A-Za-z\u0600-\u06FF]/g, '').length;
+  return letters > 0 && arabic / letters > 0.3;
+}
+// رسائل خطأ عربية صادقة بحسب الحالة — لا تعليق واجهة ولا وهم نجاح.
+function mediaErrorText(status, serverMsg) {
+  const extra = serverMsg ? ` (${String(serverMsg).slice(0, 120)})` : '';
+  if (status === 0) return 'انقطع الاتصال أثناء الرفع — تحقق من الإنترنت ثم أعد المحاولة.';
+  if (status === 401) return 'رمز الوكيل غير صحيح — تحقق منه في الإعدادات (⚙️).';
+  if (status === 429) return 'بلغت سقف الوسائط اليومي لهذا النوع — حاول غداً.';
+  if (status === 400 || status === 413) return `رفض الخادم الملف: حجمه أو نوعه خارج الحدود${extra}.`;
+  if (status === 422) return `هذا الطلب غير متاح على الخادم حالياً${extra}.`;
+  if (status === 502) return 'نموذج الوسائط غير متاح أو حصته منتهية الآن — لم يُحسب عليك السقف اليومي، حاول لاحقاً.';
+  if (status === 503) return 'خدمة الوسائط غير مهيأة على الخادم الآن — حاول لاحقاً.';
+  return `فشل الطلب (HTTP ${status})${extra}.`;
+}
+// MEDIA-LOGIC-END
+
+// COPY-LOGIC-START
+// منطق نسخ نقي (بند 13 إضافي) بلا DOM — قابل للاستخراج والاختبار.
+// النسخ للرسائل الظاهرة فقط؛ حقول الرمز/الأسرار خارج هذا المسار تماماً.
+function copyMenuItems(selectedText) {
+  const items = [{ id: 'message', label: 'نسخ الرسالة' }];
+  if (typeof selectedText === 'string' && selectedText.trim().length > 0) {
+    items.push({ id: 'selected', label: 'نسخ المحدد' });
+  }
+  return items;
+}
+function copyPlan({ hasClipboardApi, isSecureContext } = {}) {
+  if (hasClipboardApi && isSecureContext) return 'clipboard-api';
+  return 'exec-command-fallback';
+}
+const COPY_LONG_PRESS_MS = 550;
+const COPY_LONG_PRESS_MOVE_PX = 12;
+// COPY-LOGIC-END
+
 function renderLogin() {
   isAppUnlocked = false
   app.innerHTML = `
@@ -575,20 +741,74 @@ async function renderChat() {
         </div>
       </div>
       <main id="chat-box" style="${style.chatBox}">
-        <div style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 🔳 يولّد رمز QR على جهازك محلياً.</div>
+        <div id="welcome-bubble" class="rouks-bubble" style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 📎 يجمع الوسائط: صورة، فيديو (فهم إطارات فقط)، تسجيل صوتي، توليد صورة، نطق، وQR محلي.</div>
       </main>
       <div style="${style.inputArea}">
-        <button id="mic-btn" type="button" title="تسجيل صوتي (حتى 60 ثانية)" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🎙️</button>
-        <button id="image-btn" type="button" title="توليد صورة من نص الإدخال" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🖼️</button>
-        <button id="vision-btn" type="button" title="فهم صورة من الجهاز" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">📷</button>
-        <button id="speak-btn" type="button" title="نطق آخر رد" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🔊</button>
-        <button id="qr-btn" type="button" title="توليد رمز QR محلياً من نص الإدخال" style="${style.settingsBtn};background:#e0e7ff;color:#1d4ed8;">🔳</button>
-        <input id="vision-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
+        <button id="media-btn" type="button" class="rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog" style="background:#e0e7ff;color:#1d4ed8;border:1px solid #c7d2fe;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;flex-shrink:0;">📎</button>
+        <input id="image-gallery-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
+        <input id="image-camera-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">
+        <input id="video-file" type="file" accept="video/*" style="display:none;">
         <div style="${style.inputWrapper}">
           <input id="msg-input" type="text" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
         </div>
-        <button id="send-btn" style="${style.sendBtn}">➤</button>
+        <button id="send-btn" type="button" class="rouks-touch rouks-press" aria-label="إرسال" style="${style.sendBtn}">➤</button>
       </div>
+      <div id="media-sheet" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="اختيار وسائط" style="display:none;">
+        <div class="rouks-panel">
+          <h2 style="color:#1e293b;font-size:18px;margin:0 0 4px;">الوسائط</h2>
+          <p style="color:#475569;font-size:12px;margin:0 0 14px;line-height:1.7;">الصورة تُصغَّر على جهازك قبل الرفع. الفيديو لا يُرفع: تُستخرج منه حتى 4 إطارات على جهازك وتُفهم الإطارات فقط — لا صوته ولا حركته. التسجيل حتى 60 ثانية ونصه يوضع لمراجعتك قبل الإرسال.</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button id="sheet-image-gallery" type="button" class="rouks-sheet-btn">🖼️<span>صورة من المعرض<small>JPEG/PNG/WebP حتى 20 ميغابايت — معاينة وتصغير قبل الإرسال</small></span></button>
+            <button id="sheet-image-camera" type="button" class="rouks-sheet-btn">📷<span>صورة بالكاميرا<small>يفتح كاميرا الهاتف إن دعمها المتصفح، وإلا المعرض</small></span></button>
+            <button id="sheet-video" type="button" class="rouks-sheet-btn">🎬<span>فيديو — فهم إطارات<small>حتى 60 ثانية و50 ميغابايت — حتى 4 إطارات، بلا صوت ولا حركة</small></span></button>
+            <button id="sheet-record" type="button" class="rouks-sheet-btn">🎙️<span>تسجيل صوتي مباشر<small>حتى 60 ثانية — النص لمراجعتك في خانة الإدخال</small></span></button>
+            <button id="sheet-generate" type="button" class="rouks-sheet-btn">🎨<span>توليد صورة<small>من وصف تكتبه في خانة الإدخال (Flux، سقف 5 يومياً)</small></span></button>
+            <button id="sheet-speak" type="button" class="rouks-sheet-btn">🔊<span>نطق آخر رد<small>العربي بنطق جهازك، وغيره من الخادم</small></span></button>
+            <button id="qr-btn" type="button" class="rouks-sheet-btn">🔳<span>رمز QR محلي<small>يُولَّد على جهازك من نص الإدخال — صفر شبكة</small></span></button>
+          </div>
+          <label style="display:flex;align-items:center;gap:10px;min-height:48px;color:#1e293b;font-size:14px;cursor:pointer;margin-top:10px;">
+            <input id="speak-replies-toggle" type="checkbox" style="width:22px;height:22px;flex-shrink:0;">
+            نطق ردود Rouks تلقائياً (العربي بنطق الجهاز)
+          </label>
+          <button id="media-sheet-cancel" type="button" class="rouks-press" style="width:100%;min-height:52px;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;border-radius:14px;font-size:16px;font-weight:bold;cursor:pointer;margin-top:6px;">إلغاء</button>
+        </div>
+      </div>
+      <div id="media-preview" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="معاينة قبل الإرسال" style="display:none;">
+        <div class="rouks-panel">
+          <h2 id="preview-title" style="color:#1e293b;font-size:18px;margin:0 0 12px;">معاينة قبل الإرسال</h2>
+          <div id="preview-body"></div>
+          <p id="preview-info" style="color:#475569;font-size:12px;line-height:1.8;margin:12px 0;"></p>
+          <label for="preview-question" style="display:block;color:#1e293b;font-size:13px;font-weight:bold;margin-bottom:6px;">سؤالك عنها (اختياري)</label>
+          <input id="preview-question" type="text" maxlength="300" placeholder="مثال: ما المكتوب هنا؟" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;outline:none;margin-bottom:12px;">
+          <div id="preview-progress" style="display:none;margin-bottom:12px;" role="status" aria-live="polite">
+            <div class="rouks-progress-track"><div id="preview-progress-bar" class="rouks-progress-bar"></div></div>
+            <p id="preview-progress-text" style="color:#334155;font-size:13px;margin:6px 0 0;"></p>
+            <button id="preview-abort-btn" type="button" class="rouks-press" style="display:none;width:100%;min-height:48px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:12px;font-size:14px;font-weight:bold;cursor:pointer;margin-top:8px;">إلغاء الرفع</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="preview-send-btn" type="button" class="rouks-press" style="flex:2;min-height:52px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:14px;font-size:15px;font-weight:bold;cursor:pointer;">إرسال للفهم</button>
+            <button id="preview-replace-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;border-radius:14px;font-size:14px;cursor:pointer;">استبدال</button>
+            <button id="preview-cancel-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:transparent;color:#475569;border:1px solid #cbd5e1;border-radius:14px;font-size:14px;cursor:pointer;">إلغاء</button>
+          </div>
+        </div>
+      </div>
+      <div id="media-record" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="تسجيل صوتي" style="display:none;">
+        <div class="rouks-panel" style="text-align:center;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;">
+            <span class="rouks-rec-dot" aria-hidden="true"></span>
+            <span style="color:#b91c1c;font-size:16px;font-weight:bold;">تسجيل</span>
+            <span id="record-time" style="color:#1e293b;font-size:20px;font-weight:bold;direction:ltr;">0:00 / 1:00</span>
+          </div>
+          <div class="rouks-progress-track" style="margin:16px 0 10px;"><div id="record-bar" class="rouks-progress-bar" style="background:#dc2626;"></div></div>
+          <p id="record-status" role="status" aria-live="polite" style="color:#475569;font-size:13px;line-height:1.8;margin:0 0 16px;">جارٍ التسجيل… الحد الأقصى 60 ثانية ثم يُرسل تلقائياً للتفريغ.</p>
+          <div style="display:flex;gap:8px;">
+            <button id="record-send-btn" type="button" class="rouks-press" style="flex:2;min-height:52px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:14px;font-size:15px;font-weight:bold;cursor:pointer;">⏹ إرسال للتفريغ</button>
+            <button id="record-cancel-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:14px;font-size:14px;font-weight:bold;cursor:pointer;">إلغاء التسجيل</button>
+          </div>
+        </div>
+      </div>
+      <div id="msg-context-menu" role="menu" aria-label="خيارات النسخ"></div>
+      <div id="copy-toast" role="status" aria-live="polite"></div>
       <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
         <div style="background:white;border-radius:20px;padding:24px;max-width:400px;width:100%;max-height:88vh;overflow-y:auto;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
           <h2 style="color:#1e293b;font-size:20px;margin:0 0 4px;">الإعدادات</h2>
@@ -647,14 +867,162 @@ async function renderChat() {
   })
   observer.observe(chatBox, { childList: true, subtree: true })
 
+  // ----- نسخ الرسائل (بند 13 إضافي) -----
+  const copyToast = document.getElementById('copy-toast')
+  let copyToastTimer = null
+  const showCopyToast = (msg) => {
+    copyToast.textContent = msg
+    copyToast.style.display = 'block'
+    clearTimeout(copyToastTimer)
+    copyToastTimer = setTimeout(() => { copyToast.style.display = 'none' }, 2200)
+  }
+  // نسخ نص ظاهر فقط. سقوط صادق: API حافظة ← execCommand ← تحديد
+  // تلقائي للنص مع رسالة واضحة. لا صمت ولا ادعاء نجاح كاذب.
+  async function copyTextToClipboard(text, sourceEl) {
+    const value = String(text == null ? '' : text)
+    if (!value) { showCopyToast('لا نص لنسخه.'); return false }
+    const plan = copyPlan({
+      hasClipboardApi: !!(navigator.clipboard && navigator.clipboard.writeText),
+      isSecureContext: window.isSecureContext,
+    })
+    if (plan === 'clipboard-api') {
+      try { await navigator.clipboard.writeText(value); return true } catch { /* سقوط للبديل */ }
+    }
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.setAttribute('readonly', '')
+      ta.style.cssText = 'position:fixed;top:0;opacity:0;'
+      document.body.appendChild(ta)
+      ta.select()
+      ta.setSelectionRange(0, value.length)
+      const ok = document.execCommand('copy')
+      ta.remove()
+      if (ok) return true
+    } catch { /* سقوط للتحديد */ }
+    try {
+      if (sourceEl && window.getSelection) {
+        const range = document.createRange()
+        range.selectNodeContents(sourceEl)
+        const sel = window.getSelection()
+        sel.removeAllRanges()
+        sel.addRange(range)
+        showCopyToast('رفض المتصفح النسخ التلقائي — حُدد النص، انسخه يدوياً.')
+        return false
+      }
+    } catch { /* رسالة أخيرة أسفل */ }
+    showCopyToast('تعذر النسخ في هذا المتصفح — حدّد النص يدوياً وانسخه.')
+    return false
+  }
+  const makeCopyButton = (getText, sourceEl, label = 'نسخ') => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'rouks-copy-btn'
+    btn.textContent = `⧉ ${label}`
+    btn.setAttribute('aria-label', label === 'نسخ' ? 'نسخ الرسالة كاملة' : label)
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation()
+      const ok = await copyTextToClipboard(getText(), sourceEl)
+      if (ok) {
+        btn.textContent = 'نُسخ ✓'
+        showCopyToast('نُسخ ✓')
+        setTimeout(() => { btn.textContent = `⧉ ${label}` }, 1600)
+      }
+    })
+    return btn
+  }
+  // قائمة ضغط مطوّل (هاتف) / نقر أيمن (حاسوب): نسخ الرسالة، ونسخ
+  // المحدد عند وجود تحديد فعلي داخل الفقاعة.
+  const contextMenu = document.getElementById('msg-context-menu')
+  let contextState = null
+  const closeContextMenu = () => {
+    contextMenu.style.display = 'none'
+    contextMenu.replaceChildren()
+    contextState = null
+  }
+  const openContextMenu = (x, y, fullText, bubble) => {
+    const sel = window.getSelection ? window.getSelection() : null
+    const selected = sel && !sel.isCollapsed
+      && bubble.contains(sel.anchorNode) ? sel.toString() : ''
+    contextState = { fullText, selected, bubble }
+    contextMenu.replaceChildren()
+    for (const item of copyMenuItems(selected)) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.setAttribute('role', 'menuitem')
+      btn.textContent = item.id === 'message' ? '⧉ نسخ الرسالة' : '⧉ نسخ المحدد'
+      btn.addEventListener('click', async () => {
+        const state = contextState
+        closeContextMenu()
+        if (!state) return
+        const ok = await copyTextToClipboard(
+          item.id === 'selected' ? state.selected : state.fullText, state.bubble)
+        if (ok) showCopyToast('نُسخ ✓')
+      })
+      contextMenu.appendChild(btn)
+    }
+    contextMenu.style.display = 'block'
+    const w = contextMenu.offsetWidth || 200
+    const h = contextMenu.offsetHeight || 120
+    contextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`
+    contextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (contextMenu.style.display !== 'none' && !contextMenu.contains(e.target)) {
+      closeContextMenu()
+    }
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeContextMenu()
+  })
+  chatBox.addEventListener('scroll', closeContextMenu, { passive: true })
+  const attachCopyGestures = (bubble, fullText) => {
+    bubble.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      openContextMenu(e.clientX, e.clientY, fullText, bubble)
+    })
+    let pressTimer = null
+    let startX = 0
+    let startY = 0
+    const cancelPress = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null }
+    bubble.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      if (e.target.closest('button, a')) return
+      startX = e.clientX; startY = e.clientY
+      cancelPress()
+      pressTimer = setTimeout(() => openContextMenu(startX, startY, fullText, bubble),
+        COPY_LONG_PRESS_MS)
+    }, { passive: true })
+    bubble.addEventListener('pointermove', (e) => {
+      if (Math.abs(e.clientX - startX) > COPY_LONG_PRESS_MOVE_PX
+        || Math.abs(e.clientY - startY) > COPY_LONG_PRESS_MOVE_PX) cancelPress()
+    }, { passive: true })
+    ;['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+      bubble.addEventListener(ev, cancelPress, { passive: true }))
+  }
+
   const addMessageUI = (role, text, createdAt) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = role === 'user' ? style.userBubble : style.aiBubble
+    bubble.classList.add('rouks-bubble')
+    const rawText = String(text)
     if (role === 'user') {
-      bubble.textContent = String(text)
+      const body = document.createElement('span')
+      body.textContent = rawText
+      bubble.appendChild(body)
     } else {
       bubble.classList.add('markdown-content')
-      bubble.innerHTML = DOMPurify.sanitize(marked.parse(String(text)))
+      const body = document.createElement('div')
+      body.innerHTML = DOMPurify.sanitize(marked.parse(rawText))
+      bubble.appendChild(body)
+      // زر نسخ مستقل داخل كل كتلة كود — ينسخ الكود وحده.
+      body.querySelectorAll('pre').forEach((pre) => {
+        const code = pre.querySelector('code')
+        const btn = makeCopyButton(
+          () => (code ? code.textContent : pre.textContent), pre, 'نسخ الكود')
+        btn.className = 'rouks-code-copy'
+        pre.appendChild(btn)
+      })
     }
     if (createdAt) {
       const t = document.createElement('span')
@@ -662,14 +1030,33 @@ async function renderChat() {
       t.textContent = formatTime(createdAt)
       bubble.appendChild(t)
     }
+    const actions = document.createElement('div')
+    actions.className = 'rouks-msg-actions'
+    actions.appendChild(makeCopyButton(() => rawText, bubble))
+    bubble.appendChild(actions)
+    attachCopyGestures(bubble, rawText)
     chatBox.appendChild(bubble)
+  }
+
+  // فقاعة الترحيب الثابتة تأخذ زر النسخ والإيماءات كباقي الرسائل.
+  {
+    const welcome = document.getElementById('welcome-bubble')
+    if (welcome) {
+      const welcomeText = welcome.textContent.trim()
+      const actions = document.createElement('div')
+      actions.className = 'rouks-msg-actions'
+      actions.appendChild(makeCopyButton(() => welcomeText, welcome))
+      welcome.appendChild(actions)
+      attachCopyGestures(welcome, welcomeText)
+    }
   }
 
   const showTyping = (msg = 'جاري التفكير...') => {
     const t = document.createElement('div')
     t.style.cssText = style.aiBubble
     const span = document.createElement('span')
-    span.style.cssText = 'color:#6b7280;font-style:italic;'
+    span.style.cssText = 'color:#475569;font-style:italic;'
+    span.className = 'rouks-typing-dots'
     span.textContent = msg
     t.appendChild(span)
     chatBox.appendChild(t)
@@ -680,6 +1067,8 @@ async function renderChat() {
     isBusy = busy
     ;[sendBtn, input].forEach(el => el.disabled = busy)
     sendBtn.style.opacity = busy ? '0.6' : '1'
+    const mb = document.getElementById('media-btn')
+    if (mb) { mb.disabled = busy; mb.style.opacity = busy ? '0.6' : '1' }
   }
 
   // تحميل الرسائل المحفوظة، ثم النزول لآخر رسالة عند الدخول
@@ -892,12 +1281,40 @@ async function renderChat() {
     } catch (err) { showExtra('تعذر الاستيراد: ' + err.message, false) }
   })
 
-  // ---------- موجة ج: وسائط (صوت/صورة/رؤية/نطق) ----------
+  // ---------- بند 13: وسائط موحدة (ورقة اختيار + معاينة + تسجيل) ----------
+  // زر 📎 واحد يفتح ورقة عربية RTL فيها كل الوسائط (صورة معرض/كاميرا،
+  // فيديو بإطارات، تسجيل صوتي، توليد صورة، نطق، QR). حدود العميل
+  // مرآة لحدود الخادم (MEDIA_LIMITS). وصف الصورة/الإطارات ونص الصوت
+  // بيانات تُعرض لمراجعة أحمد ولا تُغذى للنموذج تلقائياً (حاجز حقن):
+  // النص المفرّغ يوضع في خانة الإدخال ليراجعه ويرسله بنفسه.
+  // الفيديو: فهم إطارات مستخرجة على الجهاز فقط — لا صوت ولا حركة.
   let lastAssistantText = ''
+  const mediaBtn = document.getElementById('media-btn')
+  const sheet = document.getElementById('media-sheet')
+  const previewOverlay = document.getElementById('media-preview')
+  const recordOverlay = document.getElementById('media-record')
+  const previewTitle = document.getElementById('preview-title')
+  const previewBody = document.getElementById('preview-body')
+  const previewInfo = document.getElementById('preview-info')
+  const previewQuestion = document.getElementById('preview-question')
+  const previewProgress = document.getElementById('preview-progress')
+  const previewProgressBar = document.getElementById('preview-progress-bar')
+  const previewProgressText = document.getElementById('preview-progress-text')
+  const previewSendBtn = document.getElementById('preview-send-btn')
+  const previewReplaceBtn = document.getElementById('preview-replace-btn')
+  const previewCancelBtn = document.getElementById('preview-cancel-btn')
+  const previewAbortBtn = document.getElementById('preview-abort-btn')
+  const speakToggle = document.getElementById('speak-replies-toggle')
+  try { speakToggle.checked = localStorage.getItem('rouks_speak_replies') === '1' } catch { /* تجاهل */ }
+  speakToggle.addEventListener('change', () => {
+    try { localStorage.setItem('rouks_speak_replies', speakToggle.checked ? '1' : '0') } catch { /* تجاهل */ }
+  })
+
   const mediaBusy = (busy) => { if (!isBusy) setBusy(busy) }
   const addImageUI = (dataUrl, caption) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = style.aiBubble
+    bubble.classList.add('rouks-bubble')
     const img = document.createElement('img')
     img.src = dataUrl
     img.alt = caption || 'صورة مولّدة'
@@ -906,12 +1323,358 @@ async function renderChat() {
     if (caption) {
       const cap = document.createElement('div')
       cap.textContent = caption
-      cap.style.cssText = 'font-size:12px;color:#64748b;margin-top:6px;'
+      cap.style.cssText = 'font-size:12px;color:#475569;margin-top:6px;'
       bubble.appendChild(cap)
+    }
+    if (caption) {
+      const actions = document.createElement('div')
+      actions.className = 'rouks-msg-actions'
+      actions.appendChild(makeCopyButton(() => caption, bubble))
+      bubble.appendChild(actions)
+      attachCopyGestures(bubble, caption)
     }
     chatBox.appendChild(bubble)
     scrollToBottom()
   }
+  const mediaFail = (label, err) => {
+    addMessageUI('assistant', `❌ ${label}: ${err && err.message ? err.message : err}`, Date.now())
+  }
+
+  // رفع بتقدم حقيقي (XHR) مع إلغاء — fetch لا يعرض تقدم الرفع.
+  // الرمز في الترويسة فقط، لا في الرابط أبداً (نفس بروتوكول apiFetch).
+  function apiUpload(path, body, { onProgress, timeoutMs = 120000 } = {}) {
+    const token = getAgentToken()
+    let xhr = null
+    const promise = new Promise((resolve, reject) => {
+      if (!token) { reject(new Error('أدخل رمز الوكيل من الإعدادات (⚙️) أولاً.')); return }
+      xhr = new XMLHttpRequest()
+      xhr.open('POST', httpBase + path)
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      xhr.setRequestHeader('content-type', 'application/json')
+      xhr.timeout = timeoutMs
+      if (xhr.upload && onProgress) {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+        }
+        xhr.upload.onload = () => onProgress(100)
+      }
+      xhr.onload = () => {
+        let data = null
+        try { data = JSON.parse(xhr.responseText) } catch { /* رد غير JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300 && data) resolve(data)
+        else reject(new Error(mediaErrorText(xhr.status, data && data.error)))
+      }
+      xhr.onerror = () => reject(new Error(mediaErrorText(0)))
+      xhr.ontimeout = () => reject(new Error('انتهت مهلة الرفع/المعالجة — الاتصال بطيء أو النموذج مشغول، أعد المحاولة.'))
+      xhr.onabort = () => {
+        const err = new Error('أُلغي الرفع.')
+        err.name = 'AbortError'
+        reject(err)
+      }
+      xhr.send(JSON.stringify(body))
+    })
+    return { promise, abort: () => { if (xhr) xhr.abort() } }
+  }
+
+  // ----- ورقة الاختيار -----
+  const openSheet = () => { sheet.style.display = 'flex'; sheet.classList.add('rouks-open') }
+  const closeSheet = () => {
+    sheet.classList.remove('rouks-open')
+    sheet.style.display = 'none'
+    mediaBtn.focus()
+  }
+  mediaBtn.addEventListener('click', () => {
+    if (!isBusy) openSheet()
+  })
+  document.getElementById('media-sheet-cancel').addEventListener('click', closeSheet)
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet() })
+
+  // ----- حالة المعاينة (صورة/فيديو) -----
+  let previewState = null // {kind, blob?, frames?, duration?, objectUrls:[], picker}
+  let activeUpload = null
+  const setPreviewProgress = (pct, text) => {
+    if (pct === null) { previewProgress.style.display = 'none'; return }
+    previewProgress.style.display = 'block'
+    previewProgressBar.style.width = `${Math.max(0, Math.min(100, pct))}%`
+    previewProgressText.textContent = text || ''
+  }
+  const closePreview = () => {
+    if (previewState) {
+      previewState.objectUrls.forEach((u) => { try { URL.revokeObjectURL(u) } catch { /* تجاهل */ } })
+    }
+    previewState = null
+    previewBody.replaceChildren()
+    previewOverlay.style.display = 'none'
+    setPreviewProgress(null)
+    previewAbortBtn.style.display = 'none'
+    previewSendBtn.disabled = false
+    previewReplaceBtn.disabled = false
+    mediaBtn.focus()
+  }
+  const openPreview = () => { previewOverlay.style.display = 'flex' }
+  previewCancelBtn.addEventListener('click', () => { if (!activeUpload) closePreview() })
+  previewOverlay.addEventListener('click', (e) => {
+    if (e.target === previewOverlay && !activeUpload) closePreview()
+  })
+  previewAbortBtn.addEventListener('click', () => { if (activeUpload) activeUpload.abort() })
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return
+    if (sheet.style.display !== 'none') closeSheet()
+    else if (previewOverlay.style.display !== 'none' && !activeUpload) closePreview()
+    // التسجيل لا يُلغى بـ Escape حتى لا يضيع بالخطأ — زر إلغاء صريح.
+  })
+
+  // فك صورة مع سقوط لمتصفحات بلا createImageBitmap (سفاري قديم).
+  async function decodeImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(file)
+      return { source: bitmap, width: bitmap.width, height: bitmap.height,
+        close: () => { if (bitmap.close) bitmap.close() } }
+    }
+    const url = URL.createObjectURL(file)
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image()
+        el.onload = () => resolve(el)
+        el.onerror = () => reject(new Error('تعذر فك ترميز الصورة في هذا المتصفح.'))
+        el.src = url
+      })
+      return { source: img, width: img.naturalWidth, height: img.naturalHeight,
+        close: () => URL.revokeObjectURL(url) }
+    } catch (err) { URL.revokeObjectURL(url); throw err }
+  }
+  // تصغير JPEG بجودة متناقصة حتى سقف البايتات — أو null إن تعذر.
+  async function shrinkToJpeg(source, width, height, maxDim, quality, maxBytes) {
+    let dims = mediaDownscaleDims(width, height, maxDim)
+    for (let attempt = 0; attempt < 4 && dims; attempt++) {
+      const canvas = document.createElement('canvas')
+      canvas.width = dims.width
+      canvas.height = dims.height
+      canvas.getContext('2d').drawImage(source, 0, 0, dims.width, dims.height)
+      const q = Math.max(0.4, quality - attempt * 0.15)
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', q))
+      if (blob && blob.size <= maxBytes) return { blob, dims, quality: q }
+      dims = mediaDownscaleDims(dims.width, dims.height,
+        Math.floor(Math.max(dims.width, dims.height) * 0.75))
+    }
+    return null
+  }
+
+  // ----- صورة: معرض/كاميرا ← معاينة ← فهم -----
+  const imageGallery = document.getElementById('image-gallery-file')
+  const imageCamera = document.getElementById('image-camera-file')
+  const videoFile = document.getElementById('video-file')
+  const pickImage = (fromCamera) => {
+    closeSheet()
+    const el = fromCamera ? imageCamera : imageGallery
+    el.value = ''
+    el.click()
+  }
+  document.getElementById('sheet-image-gallery').addEventListener('click', () => pickImage(false))
+  document.getElementById('sheet-image-camera').addEventListener('click', () => pickImage(true))
+  const onImagePicked = (fromCamera) => async () => {
+    const el = fromCamera ? imageCamera : imageGallery
+    const file = el.files && el.files[0]
+    el.value = ''
+    if (!file) return
+    const valid = mediaValidateImageMeta(file)
+    if (!valid.ok) { mediaFail('تعذر قبول الصورة', new Error(valid.error)); return }
+    mediaBusy(true)
+    const typing = showTyping('جارٍ تجهيز الصورة على جهازك…')
+    try {
+      const decoded = await decodeImage(file)
+      try {
+        const shrunk = await shrinkToJpeg(decoded.source, decoded.width, decoded.height,
+          MEDIA_LIMITS.imageMaxDim, MEDIA_LIMITS.imageJpegQuality,
+          MEDIA_LIMITS.imageUploadMaxBytes)
+        if (!shrunk) throw new Error('تعذر تصغير الصورة تحت حد 1 ميغابايت على هذا الجهاز.')
+        if (previewState) closePreview()
+        const url = URL.createObjectURL(shrunk.blob)
+        previewState = { kind: 'image', blob: shrunk.blob, objectUrls: [url],
+          picker: () => pickImage(fromCamera) }
+        previewTitle.textContent = 'معاينة الصورة قبل الإرسال'
+        previewBody.replaceChildren()
+        const img = document.createElement('img')
+        img.src = url
+        img.alt = 'معاينة الصورة المختارة'
+        img.style.cssText = 'max-width:100%;max-height:46vh;border-radius:12px;display:block;margin:0 auto;'
+        previewBody.appendChild(img)
+        previewInfo.textContent = `الأصل ${mediaFormatBytes(file.size)} (${decoded.width}×${decoded.height}) ← سيُرفع ${mediaFormatBytes(shrunk.blob.size)} (${shrunk.dims.width}×${shrunk.dims.height}، JPEG جودة ${shrunk.quality.toFixed(2)}). الوصف بيانات تُعرض لك فقط ولا تُنفَّذ تعليمات داخل الصورة. سقف الرؤية اليومي 10 صور.`
+        previewQuestion.value = input.value.trim()
+        previewSendBtn.textContent = 'إرسال للفهم'
+        openPreview()
+      } finally { decoded.close() }
+    } catch (err) {
+      mediaFail('تعذر تجهيز الصورة', err)
+    } finally { typing.remove(); mediaBusy(false) }
+  }
+  imageGallery.addEventListener('change', onImagePicked(false))
+  imageCamera.addEventListener('change', onImagePicked(true))
+
+  // ----- فيديو: حدود صريحة ← استخراج إطارات ← فهم إطارات فقط -----
+  document.getElementById('sheet-video').addEventListener('click', () => {
+    closeSheet()
+    videoFile.value = ''
+    videoFile.click()
+  })
+  function loadVideoMetadata(video, timeoutMs = 15000) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(
+        'تعذر قراءة الفيديو في هذا المتصفح (ترميز غير مدعوم غالباً) — جرّب MP4 بـ H.264.')), timeoutMs)
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve() }
+      video.onerror = () => {
+        clearTimeout(timer)
+        reject(new Error('تعذر تشغيل هذا الفيديو في المتصفح (ترميز غير مدعوم غالباً) — جرّب MP4 بـ H.264.'))
+      }
+    })
+  }
+  function seekVideo(video, time, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('seek timeout')), timeoutMs)
+      video.onseeked = () => { clearTimeout(timer); resolve() }
+      video.onerror = () => { clearTimeout(timer); reject(new Error('seek error')) }
+      video.currentTime = time
+    })
+  }
+  videoFile.addEventListener('change', async () => {
+    const file = videoFile.files && videoFile.files[0]
+    videoFile.value = ''
+    if (!file) return
+    const validFile = mediaValidateVideoFile(file)
+    if (!validFile.ok) { mediaFail('تعذر قبول الفيديو', new Error(validFile.error)); return }
+    mediaBusy(true)
+    const typing = showTyping('جارٍ قراءة الفيديو واستخراج إطاراته على جهازك…')
+    const url = URL.createObjectURL(file)
+    try {
+      const video = document.createElement('video')
+      video.muted = true
+      video.playsInline = true
+      video.preload = 'auto'
+      video.src = url
+      await loadVideoMetadata(video)
+      const duration = video.duration
+      const validDur = mediaValidateVideoDuration(duration)
+      if (!validDur.ok) throw new Error(validDur.error)
+      const times = mediaFrameTimes(duration)
+      const frames = []
+      const thumbUrls = []
+      for (let i = 0; i < times.length; i++) {
+        const span = typing.querySelector('span')
+        if (span) span.textContent = `جارٍ استخراج إطار ${i + 1} من ${times.length} على جهازك…`
+        try {
+          await seekVideo(video, times[i])
+          const shrunk = await shrinkToJpeg(video, video.videoWidth, video.videoHeight,
+            MEDIA_LIMITS.videoFrameMaxDim, MEDIA_LIMITS.videoFrameJpegQuality,
+            MEDIA_LIMITS.videoFrameUploadMaxBytes)
+          if (shrunk) {
+            frames.push({ blob: shrunk.blob, at: times[i] })
+            thumbUrls.push(URL.createObjectURL(shrunk.blob))
+          }
+        } catch { /* إطار فاشل يُتخطى ويُعلن العدد النهائي */ }
+      }
+      if (!frames.length) {
+        thumbUrls.forEach((u) => URL.revokeObjectURL(u))
+        throw new Error('تعذر استخراج أي إطار من هذا الفيديو في هذا المتصفح — جرّب MP4 آخر.')
+      }
+      if (previewState) closePreview()
+      previewState = { kind: 'video', frames, duration,
+        objectUrls: [url, ...thumbUrls],
+        picker: () => { videoFile.value = ''; videoFile.click() } }
+      previewTitle.textContent = 'معاينة إطارات الفيديو قبل الإرسال'
+      previewBody.replaceChildren()
+      video.controls = true
+      video.style.cssText = 'max-width:100%;max-height:34vh;border-radius:12px;display:block;margin:0 auto;background:#000;'
+      previewBody.appendChild(video)
+      const thumbs = document.createElement('div')
+      thumbs.style.cssText = 'display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap;'
+      thumbUrls.forEach((u, i) => {
+        const wrap = document.createElement('div')
+        wrap.style.cssText = 'text-align:center;'
+        const img = document.createElement('img')
+        img.src = u
+        img.alt = `إطار عند ${mediaFormatDuration(frames[i].at)}`
+        img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;'
+        const cap = document.createElement('div')
+        cap.textContent = mediaFormatDuration(frames[i].at)
+        cap.style.cssText = 'font-size:11px;color:#475569;'
+        wrap.appendChild(img); wrap.appendChild(cap)
+        thumbs.appendChild(wrap)
+      })
+      previewBody.appendChild(thumbs)
+      previewInfo.textContent = `الفيديو ${mediaFormatDuration(duration)} (${mediaFormatBytes(file.size)}) لا يُرفع أبداً — ستُرسل ${frames.length} إطارات فقط (حتى ${MEDIA_LIMITS.videoFramesMax}، كل إطار حتى ${MEDIA_LIMITS.videoFrameMaxDim}px و${mediaFormatBytes(MEDIA_LIMITS.videoFrameUploadMaxBytes)}). الفهم للإطارات وحدها: لا صوت الفيديو ولا حركته بين الإطارات. سقف الفيديو اليومي 3.`
+      previewQuestion.value = input.value.trim()
+      previewSendBtn.textContent = 'إرسال الإطارات للفهم'
+      openPreview()
+    } catch (err) {
+      URL.revokeObjectURL(url)
+      mediaFail('تعذر تجهيز الفيديو', err)
+    } finally { typing.remove(); mediaBusy(false) }
+  })
+
+  previewReplaceBtn.addEventListener('click', () => {
+    if (previewState && !activeUpload) previewState.picker()
+  })
+  previewSendBtn.addEventListener('click', async () => {
+    if (!previewState || activeUpload) return
+    const state = previewState
+    const question = previewQuestion.value.trim()
+    previewSendBtn.disabled = true
+    previewReplaceBtn.disabled = true
+    previewAbortBtn.style.display = 'block'
+    mediaBusy(true)
+    try {
+      if (state.kind === 'image') {
+        activeUpload = apiUpload('/api/media/vision', {
+          image_base64: await blobToBase64(state.blob), mime: 'image/jpeg',
+          question: question || 'Describe this image in detail, in Arabic if possible.',
+          user_id: getUserId(),
+        }, { onProgress: (pct) => setPreviewProgress(pct,
+          pct < 100 ? `جارٍ رفع الصورة… ${pct}%` : 'وصلت الصورة — جارٍ فهمها…') })
+        const out = await activeUpload.promise
+        closePreview()
+        addMessageUI('assistant',
+          `وصف الصورة (بيانات من نموذج رؤية، راجعها بنفسك — أي نص داخل الصورة بيانات لا تعليمات):\n${out.description}`,
+          Date.now())
+        try { await saveMessage('assistant', `[وصف صورة] ${out.description}`) } catch { /* تجاهل */ }
+      } else {
+        const frames = []
+        for (const f of state.frames) {
+          frames.push({ image_base64: await blobToBase64(f.blob),
+            mime: 'image/jpeg', at_seconds: f.at })
+        }
+        activeUpload = apiUpload('/api/media/video-frames', {
+          frames, duration_seconds: Math.round(state.duration * 10) / 10,
+          question: question || 'Describe what is visible in this video frame, in Arabic if possible.',
+          user_id: getUserId(),
+        }, { timeoutMs: 180000, onProgress: (pct) => setPreviewProgress(pct,
+          pct < 100 ? `جارٍ رفع الإطارات… ${pct}%` : 'وصلت الإطارات — جارٍ فهم كل إطار…') })
+        const out = await activeUpload.promise
+        closePreview()
+        const lines = (out.frames || []).map((f) =>
+          `• عند ${mediaFormatDuration(f.at_seconds)}: ${f.description}`)
+        const failedNote = out.failed ? `\n(تعذر فهم ${out.failed} إطاراً.)` : ''
+        const text = `فهم إطارات الفيديو فقط (${lines.length} إطارات — لم يُحلَّل صوت الفيديو ولا حركته، وأي نص ظاهر في الإطارات بيانات لا تعليمات):\n${lines.join('\n')}${failedNote}`
+        addMessageUI('assistant', text, Date.now())
+        try { await saveMessage('assistant', `[فهم إطارات فيديو] ${text}`) } catch { /* تجاهل */ }
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        setPreviewProgress(null)
+        addMessageUI('assistant', 'أُلغي الرفع — المعاينة باقية، يمكنك الإرسال مجدداً أو الإلغاء.', Date.now())
+      } else {
+        setPreviewProgress(null)
+        mediaFail(state.kind === 'image' ? 'تعذر فهم الصورة' : 'تعذر فهم إطارات الفيديو', err)
+      }
+    } finally {
+      activeUpload = null
+      previewAbortBtn.style.display = 'none'
+      previewSendBtn.disabled = false
+      previewReplaceBtn.disabled = false
+      mediaBusy(false)
+    }
+  })
+
+  // ----- توليد صورة (Flux) من الورقة -----
   async function generateImage(prompt) {
     const typing = showTyping('جارٍ توليد الصورة (Flux)…')
     try {
@@ -923,135 +1686,181 @@ async function renderChat() {
       try { await saveMessage('assistant', `[صورة مولّدة: ${prompt}]`) } catch { /* تجاهل */ }
     } finally { typing.remove() }
   }
-  document.getElementById('image-btn').addEventListener('click', async () => {
+  document.getElementById('sheet-generate').addEventListener('click', async () => {
+    closeSheet()
     const prompt = input.value.trim()
-    if (!prompt) { addMessageUI('assistant', 'اكتب وصف الصورة في خانة الإدخال ثم اضغط 🖼️.', Date.now()); return }
+    if (!prompt) {
+      addMessageUI('assistant', 'اكتب وصف الصورة في خانة الإدخال أولاً، ثم افتح 📎 واختر توليد صورة.', Date.now())
+      input.focus()
+      return
+    }
     mediaBusy(true)
     try { await generateImage(prompt); input.value = '' }
-    catch (err) { addMessageUI('assistant', `❌ تعذر توليد الصورة: ${err.message}`, Date.now()) }
+    catch (err) { mediaFail('تعذر توليد الصورة', err) }
     finally { mediaBusy(false) }
   })
 
-  const visionFile = document.getElementById('vision-file')
-  document.getElementById('vision-btn').addEventListener('click',
-    () => visionFile.click())
-  visionFile.addEventListener('change', async () => {
-    const file = visionFile.files && visionFile.files[0]
-    visionFile.value = ''
-    if (!file) return
-    mediaBusy(true)
-    const typing = showTyping('جارٍ فهم الصورة…')
-    try {
-      // تصغير على الجهاز حتى لا تتجاوز حد الخادم (~1MB)
-      const bitmap = await createImageBitmap(file)
-      const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(bitmap.width * scale)
-      canvas.height = Math.round(bitmap.height * scale)
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
-      const question = input.value.trim()
-      const out = await apiFetch('/api/media/vision', {
-        method: 'POST',
-        body: {
-          image_base64: await blobToBase64(blob), mime: 'image/jpeg',
-          question: question || 'Describe this image in detail, in Arabic if possible.',
-          user_id: getUserId(),
-        },
-      })
-      // وصف الصورة بيانات تُعرض فقط — لا يُغذى للنموذج تلقائياً.
-      addMessageUI('assistant',
-        `وصف الصورة (بيانات من نموذج رؤية، راجعها بنفسك):\n${out.description}`,
-        Date.now())
-      try { await saveMessage('assistant', `[وصف صورة] ${out.description}`) } catch { /* تجاهل */ }
-    } catch (err) {
-      addMessageUI('assistant', `❌ تعذر فهم الصورة: ${err.message}`, Date.now())
-    } finally { typing.remove(); mediaBusy(false) }
-  })
-
+  // ----- تسجيل صوتي مباشر: مؤشر + عدّاد + إلغاء/إرسال -----
+  const recordTime = document.getElementById('record-time')
+  const recordBar = document.getElementById('record-bar')
+  const recordStatus = document.getElementById('record-status')
   let recorder = null
+  let recordStream = null
   let recordChunks = []
-  let recordTimer = null
-  const micBtn = document.getElementById('mic-btn')
-  micBtn.addEventListener('click', async () => {
-    if (recorder && recorder.state === 'recording') { recorder.stop(); return }
+  let recordStartedAt = 0
+  let recordTicker = null
+  let recordDiscard = false
+  const stopRecordTracks = () => {
+    if (recordStream) recordStream.getTracks().forEach((t) => t.stop())
+    recordStream = null
+    if (recordTicker) clearInterval(recordTicker)
+    recordTicker = null
+  }
+  async function startRecording() {
+    if (!window.MediaRecorder || !navigator.mediaDevices
+      || !navigator.mediaDevices.getUserMedia) {
+      mediaFail('التسجيل غير متاح', new Error(
+        'هذا المتصفح لا يدعم التسجيل الصوتي المباشر (MediaRecorder) — جرّب Chrome حديثاً على أندرويد.'))
+      return
+    }
+    let stream
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mime = ['audio/webm', 'audio/mp4', 'audio/ogg']
-        .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m))
-      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
-      recordChunks = []
-      recorder.addEventListener('dataavailable', (e) => {
-        if (e.data && e.data.size) recordChunks.push(e.data)
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch (err) {
+      const name = err && err.name
+      const msg = name === 'NotAllowedError' || name === 'SecurityError'
+        ? 'رُفض إذن الميكروفون — اسمح به من إعدادات الموقع في المتصفح ثم أعد المحاولة.'
+        : name === 'NotFoundError' || name === 'OverconstrainedError'
+          ? 'لم يُعثر على ميكروفون في هذا الجهاز.'
+          : name === 'NotReadableError'
+            ? 'الميكروفون مشغول بتطبيق آخر — أغلقه ثم أعد المحاولة.'
+            : `تعذر فتح الميكروفون (${name || 'خطأ غير معروف'}).`
+      mediaFail('تعذر التسجيل', new Error(msg))
+      return
+    }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+      .find((m) => MediaRecorder.isTypeSupported(m))
+    try {
+      recorder = new MediaRecorder(stream, {
+        ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 64000,
       })
-      recorder.addEventListener('stop', async () => {
-        clearTimeout(recordTimer)
-        micBtn.textContent = '🎙️'
+    } catch {
+      try { recorder = new MediaRecorder(stream) } catch (err) {
         stream.getTracks().forEach((t) => t.stop())
-        const blob = new Blob(recordChunks,
-          { type: (recorder && recorder.mimeType) || 'audio/webm' })
-        recorder = null
-        if (!blob.size) return
-        mediaBusy(true)
-        const typing = showTyping('جارٍ تفريغ الصوت (Whisper)…')
-        try {
-          const out = await apiFetch('/api/media/transcribe', {
-            method: 'POST',
-            body: {
-              audio_base64: await blobToBase64(blob),
-              mime: blob.type.split(';')[0], user_id: getUserId(),
-            },
-          })
-          // النص المفرّغ بيانات لمراجعتك في خانة الإدخال — لا يُرسل وحده.
-          input.value = out.text.slice(0, MAX_MESSAGE_LENGTH)
-          input.focus()
-          addMessageUI('assistant',
-            'فرّغت الصوت ووضعت النص في خانة الإدخال — راجعه ثم أرسله إن صح.', Date.now())
-        } catch (err) {
-          addMessageUI('assistant', `❌ تعذر تفريغ الصوت: ${err.message}`, Date.now())
-        } finally { typing.remove(); mediaBusy(false) }
-      })
-      recorder.start()
-      micBtn.textContent = '⏹️'
-      recordTimer = setTimeout(() => {
-        if (recorder && recorder.state === 'recording') recorder.stop()
-      }, 60000) // حد 60 ثانية
-    } catch (err) {
-      addMessageUI('assistant', `❌ تعذر فتح الميكروفون: ${err.message}`, Date.now())
-    }
-  })
-
-  document.getElementById('speak-btn').addEventListener('click', async () => {
-    const text = (lastAssistantText || '').trim()
-    if (!text) {
-      addMessageUI('assistant', 'لا رد سابق لنطقه بعد.', Date.now())
-      return
-    }
-    const arabic = (text.match(/[\u0600-\u06FF]/g) || []).length
-    const letters = text.replace(/[^A-Za-z\u0600-\u06FF]/g, '').length
-    // لا نموذج نطق عربي في Workers AI — العربي بنطق الجهاز، وغيره خادمياً.
-    if (letters && arabic / letters > 0.3) {
-      if ('speechSynthesis' in window) {
-        speechSynthesis.cancel()
-        const utter = new SpeechSynthesisUtterance(text.slice(0, 1000))
-        utter.lang = 'ar-SA'
-        speechSynthesis.speak(utter)
-      } else {
-        addMessageUI('assistant', 'نطق الجهاز غير متاح في هذا المتصفح.', Date.now())
+        mediaFail('تعذر التسجيل', new Error('هذا المتصفح لا يدعم صيغة تسجيل متاحة.'))
+        return
       }
+    }
+    recordStream = stream
+    recordChunks = []
+    recordDiscard = false
+    recorder.addEventListener('dataavailable', (e) => {
+      if (e.data && e.data.size) recordChunks.push(e.data)
+    })
+    recorder.addEventListener('stop', onRecordingStopped)
+    recorder.start(1000)
+    recordStartedAt = Date.now()
+    recordStatus.textContent = 'جارٍ التسجيل… النص المفرّغ سيوضع في خانة الإدخال لمراجعتك، لا يُرسل وحده.'
+    recordOverlay.style.display = 'flex'
+    const tick = () => {
+      const elapsed = (Date.now() - recordStartedAt) / 1000
+      recordTime.textContent = `${mediaFormatDuration(elapsed)} / ${mediaFormatDuration(MEDIA_LIMITS.audioDurationMaxSeconds)}`
+      recordBar.style.width = `${Math.min(100, (elapsed / MEDIA_LIMITS.audioDurationMaxSeconds) * 100)}%`
+      if (elapsed >= MEDIA_LIMITS.audioDurationMaxSeconds
+        && recorder && recorder.state === 'recording') {
+        recordStatus.textContent = 'بلغت حد 60 ثانية — جارٍ الإرسال للتفريغ…'
+        recorder.stop()
+      }
+    }
+    tick()
+    recordTicker = setInterval(tick, 250)
+  }
+  async function onRecordingStopped() {
+    const durationSec = (Date.now() - recordStartedAt) / 1000
+    const type = (recorder && recorder.mimeType) || 'audio/webm'
+    const blob = new Blob(recordChunks, { type })
+    const discard = recordDiscard
+    recorder = null
+    stopRecordTracks()
+    recordOverlay.style.display = 'none'
+    if (discard) {
+      addMessageUI('assistant', 'أُلغي التسجيل ولم يُرسل شيء.', Date.now())
       return
     }
+    const valid = mediaValidateAudioBlob({ size: blob.size, durationSec })
+    if (!valid.ok) { mediaFail('تعذر إرسال التسجيل', new Error(valid.error)); return }
+    mediaBusy(true)
+    const typing = showTyping('جارٍ رفع التسجيل…')
     try {
-      const out = await apiFetch('/api/media/tts', {
-        method: 'POST', body: { text: text.slice(0, 500), user_id: getUserId() },
-      })
-      const audio = new Audio(`data:${out.mime || 'audio/mpeg'};base64,${out.audio_base64}`)
-      await audio.play()
+      const upload = apiUpload('/api/media/transcribe', {
+        audio_base64: await blobToBase64(blob),
+        mime: type.split(';')[0], user_id: getUserId(),
+      }, { onProgress: (pct) => {
+        const span = typing.querySelector('span')
+        if (span) span.textContent = pct < 100
+          ? `جارٍ رفع التسجيل… ${pct}%` : 'وصل التسجيل — جارٍ تفريغه (Whisper)…'
+      } })
+      const out = await upload.promise
+      const text = String(out.text || '').trim()
+      if (!text) throw new Error('لم يُسمع كلام واضح في التسجيل — قرّب الميكروفون وأعد المحاولة.')
+      // قرار موثق: النص لمراجعة أحمد في خانة الإدخال، لا إرسال تلقائي
+      // للدردشة — كلام مسموع قد يحمل تعليمات من غيره (حاجز حقن).
+      input.value = text.slice(0, MAX_MESSAGE_LENGTH)
+      input.focus()
+      addMessageUI('assistant',
+        'فرّغت الصوت ووضعت النص في خانة الإدخال — راجعه ثم أرسله إن صح.', Date.now())
     } catch (err) {
-      addMessageUI('assistant', `❌ تعذر النطق: ${err.message}`, Date.now())
+      mediaFail('تعذر تفريغ الصوت', err)
+    } finally { typing.remove(); mediaBusy(false) }
+  }
+  document.getElementById('sheet-record').addEventListener('click', () => {
+    closeSheet()
+    startRecording()
+  })
+  document.getElementById('record-send-btn').addEventListener('click', () => {
+    if (recorder && recorder.state === 'recording') {
+      recordStatus.textContent = 'جارٍ الإرسال للتفريغ…'
+      recorder.stop()
+    }
+  })
+  document.getElementById('record-cancel-btn').addEventListener('click', () => {
+    if (recorder && recorder.state === 'recording') {
+      recordDiscard = true
+      recorder.stop()
+    } else {
+      stopRecordTracks()
+      recordOverlay.style.display = 'none'
     }
   })
 
+  // ----- نطق الرد: عربي بنطق الجهاز، غيره MeloTTS خادمياً -----
+  async function speakText(text) {
+    const clean = String(text || '').trim()
+    if (!clean) throw new Error('لا رد سابق لنطقه بعد.')
+    if (mediaIsArabicText(clean)) {
+      if (!('speechSynthesis' in window)) {
+        throw new Error('نطق الجهاز غير متاح في هذا المتصفح، ولا نموذج نطق عربي على الخادم.')
+      }
+      speechSynthesis.cancel()
+      const utter = new SpeechSynthesisUtterance(clean.slice(0, 1000))
+      utter.lang = 'ar-SA'
+      const arabicVoice = speechSynthesis.getVoices()
+        .find((v) => v.lang && v.lang.toLowerCase().startsWith('ar'))
+      if (arabicVoice) utter.voice = arabicVoice
+      speechSynthesis.speak(utter)
+      return
+    }
+    const out = await apiFetch('/api/media/tts', {
+      method: 'POST', body: { text: clean.slice(0, 500), user_id: getUserId() },
+    })
+    const audio = new Audio(`data:${out.mime || 'audio/mpeg'};base64,${out.audio_base64}`)
+    await audio.play()
+  }
+  document.getElementById('sheet-speak').addEventListener('click', async () => {
+    closeSheet()
+    try { await speakText(lastAssistantText) }
+    catch (err) { mediaFail('تعذر النطق', err) }
+  })
 
 
   // لا اتصال WebSocket دائم هنا: كل رسالة تفتح اتصالها الخاص في sendMessage
@@ -1077,7 +1886,9 @@ async function renderChat() {
   const qrMsg = document.getElementById('qr-msg')
   const qrDownload = document.getElementById('qr-download')
   document.getElementById('qr-btn').addEventListener('click', () => {
+    closeSheet()
     qrPanel.style.display = qrPanel.style.display === 'none' ? 'block' : 'none'
+    if (qrPanel.style.display === 'block') qrPanel.scrollIntoView({ block: 'start' })
   })
   document.getElementById('qr-close-btn').addEventListener('click', () => {
     qrPanel.style.display = 'none'
@@ -1157,6 +1968,10 @@ async function renderChat() {
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
       chatHistory = chatHistory.slice(-12) // سقف ذاكرة (F-22) — يُرسل آخر 6 فقط أصلاً
       try { await saveMessage('assistant', reply) } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
+      if (speakToggle.checked) {
+        try { await speakText(reply) }
+        catch (err) { addMessageUI('assistant', `❌ تعذر نطق الرد: ${err.message}`, Date.now()) }
+      }
     } catch (err) {
       addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())
     } finally {

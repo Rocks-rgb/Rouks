@@ -53,8 +53,8 @@ check('حقيقة ثابتة لا تُبوَّب', classifyCurrentQuestion('ما
 // النسخ فقط من قائمة الضغط المطوّل (أمر أحمد 2026-12-11): لا أيقونة ظاهرة
 check('لا أيقونة نسخ ظاهرة أسفل الفقاعات', !main.includes('rouks-msg-actions') && !main.includes('makeCopyButton') && !main.includes('rouks-copy-btn') && !main.includes('rouks-code-copy'));
 check('قائمة ضغط مطوّل: نسخ الكل/تحديد/مشاركة', main.includes('نسخ الكل') && main.includes('تحديد للنسخ') && main.includes('مشاركة') && main.includes('COPY_LONG_PRESS_MS'));
-check('دخول بلا نزول تلقائي: أول المحادثة', main.includes('stickToBottom = false; chatBox.scrollTop = 0') && !main.includes('setTimeout(scrollToBottom, 100)'));
-check('تمرير تلقائي عند الإرسال أو قرب الأسفل فقط', main.includes('stickToBottom = true') && main.includes('if (stickToBottom) scrollToBottom()'));
+check('دخول ينزل لآخر رسالة: لا بقاء في أول المحادثة', main.includes('stickToBottom = true; scrollToBottom()') && !main.includes('chatBox.scrollTop = 0'));
+check('تمرير تلقائي عند الدخول والإرسال أو قرب الأسفل', main.includes('let stickToBottom = true') && main.includes('if (stickToBottom) scrollToBottom()'));
 check('سقوط execCommand يركّز الحقل قبل التحديد', main.includes('ta.focus()'));
 
 console.log(`${pass} pass, ${fail} fail`);

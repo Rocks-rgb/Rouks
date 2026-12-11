@@ -1048,9 +1048,9 @@ async function renderChat() {
   let isBusy = false
 
   const scrollToBottom = () => { chatBox.scrollTop = chatBox.scrollHeight }
-  // بأمر أحمد 2026-12-11: الدخول يبقى في أول المحادثة، لا نزول تلقائي.
-  // التمرير التلقائي فقط إن أرسل رسالة أو كان أصلاً قرب الأسفل.
-  let stickToBottom = false
+  // تصحيح أحمد 2026-12-11: عند الدخول تنزل المحادثة تلقائياً لآخر
+  // رسالة مرسلة. بعدها يتبع الأسفل فقط إن بقي قربه أو أرسل رسالة.
+  let stickToBottom = true
   chatBox.addEventListener('scroll', () => {
     stickToBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120
   }, { passive: true })
@@ -1340,7 +1340,7 @@ async function renderChat() {
     if (mb) { mb.disabled = busy; mb.style.opacity = busy ? '0.6' : '1' }
   }
 
-  // تحميل الرسائل المحفوظة والبقاء في أول المحادثة عند الدخول (أمر أحمد)
+  // تحميل الرسائل المحفوظة والنزول لآخر رسالة عند الدخول (تصحيح أحمد)
   const oldMsgs = await loadMessages()
   if (oldMsgs.length) {
     chatBox.replaceChildren()
@@ -1348,7 +1348,8 @@ async function renderChat() {
     const lastUser = [...oldMsgs].reverse().find(m => m.role === 'user')
     if (lastUser) lastUserText = lastUser.content
   }
-  requestAnimationFrame(() => { stickToBottom = false; chatBox.scrollTop = 0 })
+  requestAnimationFrame(() => requestAnimationFrame(() => { stickToBottom = true; scrollToBottom() }))
+  setTimeout(() => { if (stickToBottom) scrollToBottom() }, 300)
 
   logoutBtn.addEventListener('click', () => { if (!isBusy) { observer.disconnect(); renderLogin() } }) // F-22: فصل المراقب
 

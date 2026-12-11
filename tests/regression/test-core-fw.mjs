@@ -1,0 +1,373 @@
+// حزام انحدار جوهري F/W — Rouks (بند 3، 2026-12-11)
+// يختبر بايتات العامل والعميل المشحونة بعينها: مصادقة، هوية، DLP،
+// SSRF، سقوف cap+1، جسر (آلة حالات)، أدوات (F-06/run_code).
+// صفر شبكة حقيقية وصفر توليد بحصة حقيقية: كل المزوّدات مبرمجة محلياً
+// وكل الرموز/المفاتيح هنا وهمية للاختبار فقط.
+// تشغيل مباشر: node test-core-fw.mjs
+// مسارات بديلة: ROUKS_WORKER_PATH / ROUKS_MAIN_PATH (يستخدمها المشغّل
+// وdeploy-v2.py لاختبار نسخة مرشحة قبل نشرها).
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+function locate(envName, candidates) {
+  if (process.env[envName]) return resolve(process.env[envName]);
+  for (const c of candidates) {
+    const p = resolve(here, c);
+    if (existsSync(p)) return p;
+  }
+  throw new Error(`missing artifact for ${envName}: ${candidates.join(', ')}`);
+}
+const workerPath = locate('ROUKS_WORKER_PATH', [
+  '../rouks-worker-v2.js',            // files/regression/ محلياً
+  '../../worker/rouks-worker-v2.js', // tests/regression/ في المستودع
+]);
+const mainPath = locate('ROUKS_MAIN_PATH', [
+  '../main.js',
+  '../../src/main.js',
+]);
+const workerSrc = readFileSync(workerPath);
+const mainSrc = readFileSync(mainPath, 'utf8');
+console.log('worker:', workerPath);
+console.log('worker sha256:', createHash('sha256').update(workerSrc).digest('hex'),
+  'bytes:', workerSrc.length);
+console.log('main:', mainPath);
+console.log('main sha256:', createHash('sha256').update(mainSrc).digest('hex'),
+  'bytes:', Buffer.byteLength(mainSrc));
+
+const tmp = mkdtempSync(join(tmpdir(), 'rouks-core-fw-'));
+const modPath = join(tmp, 'worker.mjs');
+writeFileSync(modPath, workerSrc);
+let importSeq = 0;
+const freshWorker = () => import(`${modPath}?v=${++importSeq}`);
+
+// ---------- بنية وهمية (نفس نمط أحزمة الموجات) ----------
+class FakeD1 {
+  constructor() { this.db = new DatabaseSync(':memory:'); }
+  prepare(sql) {
+    const db = this.db;
+    const stmt = {
+      binds: [],
+      bind(...a) { this.binds = a; return this; },
+      async first() {
+        const row = db.prepare(sql).get(...this.binds);
+        return row === undefined ? null : row;
+      },
+      async all() { return { results: db.prepare(sql).all(...this.binds) }; },
+      async run() {
+        const r = db.prepare(sql).run(...this.binds);
+        return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } };
+      },
+    };
+    return stmt;
+  }
+}
+function fakeCtx(storageMap = new Map()) {
+  return {
+    storage: {
+      async get(k) { return storageMap.get(k); },
+      async put(k, v) { storageMap.set(k, v); },
+      async delete(k) { storageMap.delete(k); },
+    },
+    blockConcurrencyWhile(fn) { this._ready = fn(); },
+    waitUntil() {},
+    _map: storageMap,
+  };
+}
+class FakeSocket {
+  constructor() { this.sent = []; this.listeners = {}; this.closed = false; }
+  accept() {}
+  addEventListener(ev, fn) { this.listeners[ev] = fn; }
+  send(data) { this.sent.push(data); }
+  close() { this.closed = true; }
+  async message(data) { await this.listeners.message({ data }); }
+}
+let ipSeq = 0;
+const RealResponse = globalThis.Response;
+globalThis.Response = class extends RealResponse {
+  constructor(body, init = {}) {
+    if (init.status === 101) { super(null, { status: 200 }); this._ws101 = true; }
+    else super(body, init);
+  }
+};
+const TEST_TOKEN = 'test-token-core-fw';
+function makeEnv(W, opts = {}) {
+  const agents = new Map();
+  const gate = new W.RouksConnGate(fakeCtx(), {});
+  const env = {
+    AGENT_TOKEN: TEST_TOKEN,
+    ROUKS_DB: new FakeD1(),
+    AI: { run: opts.aiRun || (async () => ({ response: 'رد Workers AI' })) },
+    ROUKS_AGENT: {
+      idFromName: (n) => n,
+      get: (id) => {
+        if (!agents.has(id)) agents.set(id, new W.RouksAgent(fakeCtx(), env));
+        const agent = agents.get(id);
+        return { fetch: (req) => agent.fetch(req), _agent: agent };
+      },
+    },
+    ROUKS_CONN_GATE: {
+      idFromName: (n) => n,
+      get: () => ({ fetch: (u, init) => gate.fetch(new Request(u, init)) }),
+    },
+    _agents: agents, _gate: gate,
+  };
+  if (opts.groq) env.GROQ_API_KEY = 'test-groq-key';
+  if (opts.owner) env.OWNER_USER_ID = opts.owner;
+  if (opts.noAuth) delete env.AGENT_TOKEN;
+  if (opts.blankAuth) env.AGENT_TOKEN = '   ';
+  return env;
+}
+async function chat(W, env, userId, text, token = TEST_TOKEN) {
+  globalThis.WebSocketPair = function () {
+    return { client: new FakeSocket(), server: new FakeSocket() };
+  };
+  const req = new Request(`https://rouks.test/?user=${encodeURIComponent(userId)}`, {
+    headers: { Upgrade: 'websocket', 'CF-Connecting-IP': `10.1.${(ipSeq >> 8) & 255}.${ipSeq++ & 255}` },
+  });
+  const res = await W.default.fetch(req, env);
+  if (!res._ws101) return { status: res.status, text: await res.text(), frames: [] };
+  const agent = env._agents.get(userId);
+  if (agent) agent.lastMessageAt = 0;
+  const server = [...agent.sessions].find((x) => !x._used);
+  server._used = true;
+  await server.message(JSON.stringify({ type: 'chat', text, token }));
+  const frames = server.sent.map((f) => { try { return JSON.parse(f); } catch { return { raw: f }; } });
+  const reply = frames.find((f) => f.type === 'reply');
+  const error = frames.find((f) => f.type === 'error');
+  return { status: 101, text: reply ? reply.text : (error ? `ERROR:${error.message}` : ''), frames };
+}
+let net = null;
+function installNet(handlers) {
+  net = { calls: [], handlers };
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    net.calls.push({ url: u, body });
+    for (const [match, fn] of handlers) {
+      if (u.includes(match)) return fn(u, body, init);
+    }
+    throw new Error('UNMOCKED_FETCH ' + u);
+  };
+}
+const jsonRes = (obj, status = 200) => new Response(JSON.stringify(obj),
+  { status, headers: { 'content-type': 'application/json' } });
+const dohOk = ['cloudflare-dns.com', (u) => jsonRes({
+  Answer: [{ type: 1, data: u.includes('rebind') ? '127.0.0.1' : '93.184.216.34' }],
+})];
+const groqText = (text) => ['api.groq.com', () => jsonRes({
+  choices: [{ message: { content: text } }],
+})];
+const groqToolOnce = (name, args) => {
+  let calls = 0;
+  return ['api.groq.com', (u, body) => {
+    calls++;
+    if (calls === 1) {
+      return jsonRes({ choices: [{ message: { content: '', tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] } }] });
+    }
+    // صدى شفاف لنتيجة الأداة كما وصلت النموذج — الفحص على النتيجة
+    // الفعلية لا على صياغة نموذج مبرمج تخفيها.
+    const msgs = (body && body.messages) || [];
+    const toolMsg = [...msgs].reverse().find((m) => m.role === 'tool'
+      || (typeof m.content === 'string' && m.content.includes('TOOL_RESULT')));
+    return jsonRes({ choices: [{ message: { content: toolMsg ? String(toolMsg.content) : 'لا نتيجة أداة' } }] });
+  }];
+};
+const bridgeReq = (path, opts = {}) => new Request(`https://rouks.test${path}`, {
+  method: opts.method || 'GET',
+  headers: {
+    'CF-Connecting-IP': `10.2.${(ipSeq >> 8) & 255}.${ipSeq++ & 255}`,
+    ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    ...(opts.body ? { 'content-type': 'application/json' } : {}),
+  },
+  body: opts.body ? JSON.stringify(opts.body) : undefined,
+});
+
+let pass = 0, fail = 0;
+function check(name, cond, extra = '') {
+  if (cond) { pass++; console.log('  PASS', name); }
+  else { fail++; console.log('  FAIL', name, String(extra).slice(0, 300)); }
+}
+
+// ================= مصادقة وهوية (F-03/F-08/W-11) =================
+console.log('== مصادقة وهوية ==');
+{
+  const W = await freshWorker();
+  installNet([groqText('مرحباً')]);
+  const env = makeEnv(W, { groq: true });
+  check('جسر بلا رمز ← 401',
+    (await W.default.fetch(bridgeReq('/bridge/summary'), env)).status === 401);
+  check('جسر برمز خاطئ ← 401',
+    (await W.default.fetch(bridgeReq('/bridge/summary', { token: 'wrong' }), env)).status === 401);
+  check('جسر برمز في الرابط فقط ← 401 (لا رمز في URL)',
+    (await W.default.fetch(bridgeReq(`/bridge/summary?token=${TEST_TOKEN}`), env)).status === 401);
+  const ok = await W.default.fetch(bridgeReq('/bridge/summary', { token: TEST_TOKEN }), env);
+  check('جسر بالرمز الصحيح ← 200', ok.status === 200, ok.status);
+  check('جذر HTTP بلا رمز ← 401',
+    (await W.default.fetch(new Request('https://rouks.test/'), env)).status === 401);
+  check('وسائط بلا رمز ← 401',
+    (await W.default.fetch(new Request('https://rouks.test/api/media/video-frames', { method: 'POST' }), env)).status === 401);
+  const noAuthEnv = makeEnv(W, { noAuth: true });
+  check('جسر بلا AGENT_TOKEN مضبوط ← 503 fail-closed',
+    (await W.default.fetch(bridgeReq('/bridge/summary', { token: TEST_TOKEN }), noAuthEnv)).status === 503);
+  const blankEnv = makeEnv(W, { blankAuth: true });
+  check('AGENT_TOKEN فراغات ← fail-closed (401 لا فتح)',
+    (await W.default.fetch(bridgeReq('/bridge/summary', { token: 'x' }), blankEnv)).status === 401);
+  check('default-user مرفوض قبل DO (400)',
+    (await chat(W, env, 'default-user', 'سلام')).status === 400);
+  check('معرّف 65 حرفاً مرفوض بلا اقتطاع (400)',
+    (await chat(W, env, 'a'.repeat(65), 'سلام')).status === 400);
+  check('معرّف بمسافات/رموز مرفوض (400)',
+    (await chat(W, env, 'bad id!', 'سلام')).status === 400);
+  const before = net.calls.length;
+  const wrong = await chat(W, env, 'ahmed-device', 'سلام', 'wrong-token');
+  check('دردشة برمز خاطئ ← غير مصرّح وصفر استدعاء نموذج',
+    wrong.text.includes('غير مصرّح') && net.calls.length === before, wrong.text);
+  const good = await chat(W, env, 'ahmed-device', 'سلام');
+  check('دردشة بالرمز الصحيح تعمل', good.text.includes('مرحباً'), good.text);
+}
+
+// ================= SSRF (F-07/W-03 + rebinding) =================
+console.log('== SSRF ==');
+{
+  const targets = [
+    ['127.0.0.1', 'http://127.0.0.1/admin'],
+    ['metadata 169.254', 'http://169.254.169.254/latest/meta-data/'],
+    ['localhost', 'http://localhost/admin'],
+    ['خاص 10/8', 'http://10.0.0.5/admin'],
+    ['mapped IPv6', 'http://[::ffff:127.0.0.1]/admin'],
+    ['بيانات اعتماد في الرابط', 'https://user:pass@example.com/'],
+    ['منفذ غير مسموح', 'https://example.com:8443/'],
+    ['rebinding عبر DoH', 'https://rebind.example/x'],
+  ];
+  for (const [label, url] of targets) {
+    const W = await freshWorker();
+    installNet([dohOk, groqToolOnce('fetch_url', { url })]);
+    const env = makeEnv(W, { groq: true, owner: 'o1' });
+    const r = await chat(W, env, 'o1', 'اجلب هذا الرابط');
+    const host = new URL(url).hostname;
+    check(`SSRF محظور: ${label} (لا جلب للمضيف)`,
+      !net.calls.some((c) => c.url.includes(host) && !c.url.includes('cloudflare-dns.com')),
+      r.text);
+  }
+}
+
+// ================= DLP وحواجز أدوات (F-02/W-01/W-02/F-06) =================
+console.log('== DLP وأدوات ==');
+{
+  const W = await freshWorker();
+  installNet([groqText('حفظته في ذهني')]);
+  const env = makeEnv(W, { groq: true, owner: 'o1' });
+  await chat(W, env, 'o1', 'رقمي الخاص 123456789 لا تنساه');
+  installNet([groqToolOnce('web_search', { query: 'سعر الذهب 123456789' }),
+    ['lite.duckduckgo.com', () => new Response('<html></html>', { status: 200 })]]);
+  const r = await chat(W, env, 'o1', 'ابحث لي');
+  check('DLP: سر من التاريخ في وسيط بحث ← محظور ولا خروج للرقم',
+    r.text.includes('حُظر')
+    && !net.calls.some((c) => decodeURIComponent(c.url).includes('123456789')),
+    r.text);
+}
+{
+  // مثال تعليمي لا يُنفَّذ (F-06/S5) وrun_code رفض صريح
+  const W = await freshWorker();
+  installNet([groqToolOnce('run_code', { code: '1+1' })]);
+  const env = makeEnv(W, { groq: true, owner: 'o1' });
+  const r = await chat(W, env, 'o1', 'شغّل كوداً');
+  check('run_code: رفض صريح موثق لا تنفيذ',
+    /لا (أستطيع|يمكن|يوجد).*تنفيذ|تنفيذ الكود غير/.test(r.text) || r.text.includes('حُظر'),
+    r.text);
+}
+{
+  // JSON عارٍ من Groq (أصلي فقط) لا يُنفَّذ كأداة
+  const W = await freshWorker();
+  installNet([groqText('{"tool":"notes","args":{"action":"add","text":"مسموم"}}')]);
+  const env = makeEnv(W, { groq: true, owner: 'o1' });
+  const r = await chat(W, env, 'o1', 'سلام');
+  const count = (() => {
+    try { return env.ROUKS_DB.db.prepare('SELECT COUNT(*) AS c FROM notes').get().c; }
+    catch { return 0; }
+  })();
+  check('F-06: JSON عارٍ من Groq لا يُنفَّذ (صفر ملاحظات)', count === 0, r.text);
+}
+
+// ================= سقوف cap+1 (F-04/F-05/W-08) =================
+console.log('== سقوف cap+1 ==');
+{
+  const W = await freshWorker();
+  installNet([groqText('جواب')]);
+  const env = makeEnv(W, { groq: true, owner: 'o1' });
+  const atCap = await chat(W, env, 'o1', 'أ'.repeat(8000));
+  check('رسالة عند سقف 8000 تمر', atCap.text.includes('جواب'), atCap.text.slice(0, 80));
+  const over = await chat(W, env, 'o1', 'أ'.repeat(8001));
+  check('رسالة cap+1 (8001) مرفوضة برسالة حد',
+    over.text.includes('طويلة') || over.text.includes('الحد'), over.text.slice(0, 120));
+}
+{
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const results = await Promise.all(Array.from({ length: 120 }, () =>
+    env._gate.fetch(new Request('https://conn-gate/claim', { method: 'POST' }))
+      .then((r) => r.json())));
+  check('بوابة اتصالات: 120 متزامنة ← 90 بالضبط (cap+1 مرفوض)',
+    results.filter((r) => r.allowed).length === 90,
+    `got ${results.filter((r) => r.allowed).length}`);
+}
+{
+  // جسم جسر فوق 32KB مرفوض، وعند الحد يُقبل تحليله (400 لسبب آخر لا حجم)
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const big = await W.default.fetch(bridgeReq('/bridge/ideas', {
+    method: 'POST', token: TEST_TOKEN,
+    body: { kind: 'video', title: 'x'.repeat(40000) },
+  }), env);
+  check('جسم جسر cap+1 (>32KB) ← 400', big.status === 400, big.status);
+}
+
+// ================= جسر: آلة حالات (W-07) =================
+console.log('== جسر آلة حالات ==');
+{
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const created = await W.default.fetch(bridgeReq('/bridge/ideas', {
+    method: 'POST', token: TEST_TOKEN,
+    body: { kind: 'video', title: 'فكرة اختبار انحدار', draft: 'مسودة' },
+  }), env);
+  const createdBody = await created.json().catch(() => ({}));
+  check('إنشاء فكرة ← 201 new', created.status === 201 && createdBody.status === 'new',
+    `${created.status} ${JSON.stringify(createdBody)}`);
+  const id = createdBody.id;
+  const jump = await W.default.fetch(bridgeReq(`/bridge/ideas/${id}`, {
+    method: 'PATCH', token: TEST_TOKEN, body: { status: 'published' },
+  }), env);
+  check('new ← published قفزة مرفوضة (409)', jump.status === 409, jump.status);
+  const noPreview = await W.default.fetch(bridgeReq(`/bridge/ideas/${id}`, {
+    method: 'PATCH', token: TEST_TOKEN, body: { status: 'preview_ready' },
+  }), env);
+  check('preview_ready بلا رابط معاينة مرفوض', noPreview.status === 400 || noPreview.status === 409,
+    noPreview.status);
+  const badStatus = await W.default.fetch(bridgeReq(`/bridge/ideas/${id}`, {
+    method: 'PATCH', token: TEST_TOKEN, body: { status: 'hacked' },
+  }), env);
+  check('حالة غير معروفة ← 400', badStatus.status === 400, badStatus.status);
+  const list = await W.default.fetch(bridgeReq('/bridge/ideas?status=new', { token: TEST_TOKEN }), env);
+  const listBody = await list.json().catch(() => ({}));
+  check('قائمة new تحوي الفكرة', list.status === 200
+    && Array.isArray(listBody.ideas) && listBody.ideas.some((i) => i.id === id));
+}
+
+// ================= عميل مشحون: ثوابت سلامة =================
+console.log('== عميل ==');
+check('العميل: صفر ?token= في الرابط', !mainSrc.includes('?token='));
+check('العميل: لا DEBUG-RAW', !mainSrc.includes('DEBUG-RAW'));
+check('العامل: لا DEBUG-RAW', !workerSrc.toString('utf8').includes('DEBUG-RAW'));
+check('العميل: واجهة إعدادات الرمز موجودة',
+  mainSrc.includes('token-input') && mainSrc.includes('settings-modal'));
+check('العميل: زر وسائط موحد ونسخ موجودان',
+  mainSrc.includes('📎') && (mainSrc.includes('نُسخ') || mainSrc.includes('copy')));
+
+console.log(`\ncore-fw: ${pass} pass, ${fail} fail`);
+process.exit(fail ? 1 : 0);

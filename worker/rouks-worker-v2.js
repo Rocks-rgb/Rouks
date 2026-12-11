@@ -560,20 +560,38 @@ async function ensureSchema(env) {
   SCHEMA_READY_DBS.add(db);
 }
 
+// عدّاد احتياطي داخل العزل عند عطل D1 (W-08 موازنة): لا فشل مفتوح
+// يفتح الفيضان، ولا فشل مغلق يقفل أحمد عند عثرة D1 — سقف العزل الواحد
+// (90/دقيقة اتصالات، 500/يوم رسائل) أعلى بكثير من استخدام أحمد
+// (رسالة/ثانيتين)، فيمرّ هو ويُحدّ الفيضان لكل عزل. تعدد العزل يضاعف
+// السقف بعددها — حد صريح، أضيق من الفتح الكامل السابق.
+const isolateCounters = new Map(); // bucket -> count
+function bumpIsolateCounter(bucket) {
+  const n = (isolateCounters.get(bucket) || 0) + 1;
+  isolateCounters.set(bucket, n);
+  if (isolateCounters.size > 8) {
+    for (const key of isolateCounters.keys()) {
+      if (key !== bucket) isolateCounters.delete(key);
+      if (isolateCounters.size <= 4) break;
+    }
+  }
+  return n;
+}
+
 // عدّاد رسائل يومي للحساب كله (F-04): يُزاد بعد المصادقة وحد المعدل،
-// ويعيد العدد الجديد. فشل D1 يعيد null فيمر الطلب (لا نعطّل الدردشة
-// لعطل عدّاد) — الحماية الأساسية حد IP وحد المستخدم.
+// ويعيد العدد الجديد. الزيادة ذرّية في D1 (ON CONFLICT ... RETURNING)
+// فلا سباق بين النسخ. فشل D1 يسقط لعدّاد العزل الاحتياطي لا للفتح.
 async function bumpDailyCounter(env) {
   if (!env.ROUKS_DB) return null;
+  const day = new Date().toISOString().slice(0, 10);
   try {
     await ensureSchema(env);
-    const day = new Date().toISOString().slice(0, 10);
     const row = await env.ROUKS_DB.prepare(
       'INSERT INTO global_limits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1 RETURNING count'
     ).bind(day).first();
-    return row && typeof row.count === 'number' ? row.count : null;
+    return row && typeof row.count === 'number' ? row.count : bumpIsolateCounter('day:' + day);
   } catch {
-    return null;
+    return bumpIsolateCounter('day:' + day);
   }
 }
 
@@ -591,18 +609,19 @@ async function refundDailyCounter(env) {
 // عدّاد إنشاء اتصالات عالمي قبل DO (W-08): فيضان تدوير IP ينشئ DOs قبل
 // فحص الرمز (الرمز في أول إطار). نقل المصادقة لترويسة ترقية يكسر عميل
 // أحمد المخزّن، وWAF خارج الكود — فعدّاد D1 بالدقيقة يحدّ معدل الإنشاء
-// للحساب كله دون كسر البروتوكول. فشل D1 يمرّر (توفر) وحد IP باقٍ.
+// للحساب كله دون كسر البروتوكول. الزيادة ذرّية (RETURNING). فشل D1
+// يسقط لعدّاد العزل الاحتياطي بنفس السقف — لا فيضان مفتوح ولا قفل لأحمد.
 async function bumpConnectionCounter(env) {
   if (!env.ROUKS_DB) return null;
+  const bucket = 'conn:' + new Date().toISOString().slice(0, 16);
   try {
     await ensureSchema(env);
-    const bucket = 'conn:' + new Date().toISOString().slice(0, 16);
     const row = await env.ROUKS_DB.prepare(
       'INSERT INTO global_limits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1 RETURNING count'
     ).bind(bucket).first();
-    return row && typeof row.count === 'number' ? row.count : null;
+    return row && typeof row.count === 'number' ? row.count : bumpIsolateCounter(bucket);
   } catch {
-    return null;
+    return bumpIsolateCounter(bucket);
   }
 }
 
@@ -634,6 +653,14 @@ async function dbSaveSummary(env, userId, text) {
 // ---------- الأدوات ----------
 
 // مضيف خاص/محلي/metadata محظور في fetch_url (F-07 SSRF).
+// canonicalization مرة واحدة عند الحد (بوابة ما قبل النشر): حالة أحرف،
+// نقطة أخيرة (localhost. / foo.local. — وجدها holdout)، أقواس IPv6،
+// وzone-id — كلها تُطبَّع قبل أي فحص فلا تتسلل صيغة ملتوية.
+function canonicalHost(hostname) {
+  return String(hostname || '').trim().toLowerCase()
+    .replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+}
+
 function isPrivateIpv4(a, b, c) {
   if (a === 127 || a === 10 || a === 0) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
@@ -644,40 +671,94 @@ function isPrivateIpv4(a, b, c) {
   if (a >= 224) return true; // multicast 224/4 + reserved 240/4 (W-03)
   if (a === 192 && b === 0 && c === 0) return true; // 192.0.0/24
   if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1
+  if (a === 192 && b === 88 && c === 99) return true; // 6to4 relay anycast (مهجور)
   if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
   if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
   return false;
 }
 
 function isPrivateHost(hostname) {
-  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
-  if (h === 'metadata.google.internal' || h === 'metadata') return true;
+  const h = canonicalHost(hostname);
+  if (!h) return true;
+  if (h.includes('%')) return true; // zone-id = نطاق رابط محلي
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')
+    || h.endsWith('.internal') || h.endsWith('.home.arpa')
+    || h === 'metadata' || h === 'instance-data') return true;
   if (h.includes(':')) {
-    // IPv6: loopback/unspecified، link-local fe80::/10، unique-local
-    // fc00::/7، multicast ff00::/8، documentation 2001:db8::/32.
-    if (h === '::1' || h === '::') return true;
-    if (/^fe[89ab]/.test(h) || /^f[cd]/.test(h) || h.startsWith('ff')) return true;
-    if (h.startsWith('2001:db8:') || h === '2001:db8::') return true;
-    // IPv4-mapped/compatible (W-03): فك المضمّن وفحصه بقواعد IPv4 —
-    // ::ffff:127.0.0.1 و::ffff:7f00:1 و0:0:0:0:0:ffff:... كلها محظورة.
-    const mapped = h.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(.+)$/);
-    if (mapped) {
-      const tail = mapped[1];
-      const dotted = tail.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-      if (dotted) return isPrivateIpv4(Number(dotted[1]), Number(dotted[2]), Number(dotted[3])) || true;
-      const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-      if (hex) {
-        const hi = parseInt(hex[1], 16), lo = parseInt(hex[2], 16);
-        return isPrivateIpv4(hi >> 8, hi & 255, lo >> 8) || true;
-      }
-      return true; // صيغة mapped غير مفهومة = محظورة احتياطاً
+    // تحليل IPv6 كامل إلى 8 مجموعات — لا مطابقة نصية جزئية.
+    let addr = h;
+    const dotted = addr.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (dotted) {
+      const [a, b, c, d] = dotted.slice(2).map(Number);
+      if ([a, b, c, d].some((x) => x > 255)) return true;
+      addr = dotted[1] + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16);
     }
+    const halves = addr.split('::');
+    if (halves.length > 2) return true;
+    let parts;
+    if (halves.length === 2) {
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves[1] ? halves[1].split(':') : [];
+      if (left.length + right.length > 7) return true;
+      parts = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+    } else {
+      parts = addr.split(':');
+    }
+    if (parts.length !== 8) return true;
+    const g = parts.map((x) => (/^[0-9a-f]{1,4}$/.test(x) ? parseInt(x, 16) : NaN));
+    if (g.some(Number.isNaN)) return true;
+    if (g.every((x) => x === 0)) return true; // ::
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
+    if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+    if ((g[0] & 0xffc0) === 0xfec0) return true; // site-local مهجور fec0::/10
+    if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+    if ((g[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
+    if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // documentation
+    if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard 100::/64
+    // بادئات ترجمة/تضمين IPv4 تُحظر كاملة (لا حاجة شرعية لجلب حرفي بها):
+    // mapped ::ffff:0:0/96، compatible ::/96، NAT64 64:ff9b::/96 و
+    // 64:ff9b:1::/48، 6to4 2002::/16، Teredo 2001:0000::/32.
+    if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return true;
+    if (g.slice(0, 6).every((x) => x === 0)) return true;
+    if (g[0] === 0x0064 && g[1] === 0xff9b) return true;
+    if (g[0] === 0x2002) return true;
+    if (g[0] === 0x2001 && (g[1] === 0x0000 || g[1] === 0x0002)) return true;
     return false;
   }
   const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) return isPrivateIpv4(Number(m[1]), Number(m[2]), Number(m[3]));
+  if (m) {
+    if (m.slice(1).some((x) => Number(x) > 255)) return true;
+    return isPrivateIpv4(Number(m[1]), Number(m[2]), Number(m[3]));
+  }
+  if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/.test(h)) return true; // صيغ رقمية ملتوية
   return false;
+}
+
+// تحقق DNS قبل الجلب (DNS rebinding): اسم عام قد يحلّ إلى عنوان خاص.
+// Workers لا يمنح تحكماً في resolver ولا تثبيت IP ولا يكشف العنوان
+// الفعلي بعد الجلب، فأقوى متاح: حلّ الاسم عبر DoH (Cloudflare) قبل كل
+// جلب وكل إعادة توجيه، وحظر إن كان أي جواب A/AAAA خاصاً، وفشل مغلق
+// عند تعذر التحقق. بقية صريحة: سباق TOCTOU بين جواب DoH وحلّ المنصة
+// عند الجلب (TTL صفر) لا يُغلق داخل Workers — إغلاقه الكامل يحتاج
+// قائمة سماح مضيفات أو وسيط جلب مقيد، وكلاهما يكسر الجلب العام.
+async function hostDnsPrivate(hostname) {
+  const h = canonicalHost(hostname);
+  if (h.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(h)) return isPrivateHost(h);
+  const query = async (type) => {
+    const res = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(h)}&type=${type}`,
+      { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(3000) }
+    );
+    if (!res.ok) throw new Error('DOH_HTTP');
+    const data = await res.json();
+    return ((data && data.Answer) || [])
+      .filter((a) => a && (a.type === 1 || a.type === 28))
+      .map((a) => String(a.data));
+  };
+  const [a, aaaa] = await Promise.all([query('A'), query('AAAA')]);
+  const ips = [...a, ...aaaa];
+  if (!ips.length) return true; // لا حلّ عام = حظر (فشل مغلق)
+  return ips.some((ip) => isPrivateHost(ip));
 }
 
 const FETCH_MAX_BYTES = 262144; // سقف جسم الرد الخام (F-07)
@@ -695,7 +776,20 @@ async function toolFetchUrl(url) {
       return 'خطأ: الرابط يجب أن يبدأ بـ http أو https.';
     }
     if (u.username || u.password) return 'خطأ: روابط ببيانات اعتماد مرفوضة.';
+    // منافذ قياسية فقط: جلب صفحة لا يحتاج منفذاً غريباً (holdout).
+    if (u.port && !((u.protocol === 'http:' && u.port === '80')
+      || (u.protocol === 'https:' && u.port === '443'))) {
+      return 'خطأ: منفذ غير مسموح.';
+    }
     if (isPrivateHost(u.hostname)) return 'خطأ: هذا المضيف محظور (عنوان خاص/محلي).';
+    // تحقق DNS قبل الجلب (rebinding) — فشل مغلق عند تعذر التحقق.
+    try {
+      if (await hostDnsPrivate(u.hostname)) {
+        return 'خطأ: هذا المضيف محظور (يحلّ إلى عنوان خاص).';
+      }
+    } catch {
+      return 'تعذّر التحقق من أمان المضيف، لم يُجلب الرابط.';
+    }
     // سقف طول الرابط واستعلامه (F-02): روابط التسريب تحمل البيانات في
     // الاستعلام عادة؛ الروابط الشرعية الطويلة نادرة فوق هذه الحدود.
     if (u.toString().length > 2000 || u.search.length > 500) {
@@ -1466,6 +1560,8 @@ async function runDailySummary(env) {
   await db.prepare('DELETE FROM global_limits WHERE day < ?').bind(cutoff).run().catch(() => {});
   const connCutoff = 'conn:' + new Date(Date.now() - 86400000).toISOString().slice(0, 16);
   await db.prepare("DELETE FROM global_limits WHERE day LIKE 'conn:%' AND day < ?").bind(connCutoff).run().catch(() => {});
+  const bridgeCutoff = new Date(Date.now() - 86400000).toISOString().slice(0, 16);
+  await db.prepare("DELETE FROM global_limits WHERE day LIKE 'bridge:%' AND substr(day, -16) < ?").bind(bridgeCutoff).run().catch(() => {});
 }
 
 function bridgeJson(obj, status = 200) {
@@ -1475,20 +1571,55 @@ function bridgeJson(obj, status = 200) {
   });
 }
 
-// حد معدل الجسر: 60 طلباً/دقيقة لكل IP داخل العزل (Muse يقرأ ويحدّث
-// على دفعات؛ الفيضان بلا رمز يُرفض قبل أي عمل أصلاً).
-const bridgeHits = new Map();
-function bridgeRateLimited(ip) {
-  const now = Date.now();
-  const hits = (bridgeHits.get(ip) || []).filter((t) => now - t < 60000);
-  if (hits.length >= 60) { bridgeHits.set(ip, hits); return true; }
-  hits.push(now);
-  bridgeHits.set(ip, hits);
-  if (bridgeHits.size > 10000) {
-    for (const [key, arr] of bridgeHits) {
-      if (!arr.length || now - arr[arr.length - 1] > 60000) bridgeHits.delete(key);
-    }
+// canonicalization لعنوان IP عند الحد: صيغة واحدة للمفتاح في كل مخزن.
+function canonicalIp(ip) {
+  return String(ip || 'unknown').trim().toLowerCase()
+    .replace(/^\[|\]$/g, '').replace(/%.*$/, '').replace(/\.+$/, '') || 'unknown';
+}
+
+// سقف فضاء مفاتيح المعدل بإخلاء عادل: المنتهي أولاً ثم الأقدم دفعةً.
+// مفتاح جديد لا يُرفض أبداً بسبب امتلاء الفضاء (لا قفل لشرعي بفعل
+// مهاجم ملأ الخريطة) — الإخلاء يصفّر حدّ المهاجم المُخلى، لكن السقوف
+// العالمية (اتصالات/يومي) تبقى الرابط الفعلي.
+const RATE_KEY_CAP = 10000;
+function boundRateMap(map, now, ttlMs) {
+  if (map.size <= RATE_KEY_CAP) return;
+  const stamp = (v) => (Array.isArray(v) ? (v[v.length - 1] || 0) : v);
+  for (const [key, v] of map) {
+    if (now - stamp(v) > ttlMs) map.delete(key);
   }
+  if (map.size <= RATE_KEY_CAP) return;
+  const oldest = [...map.entries()].sort((a, b) => stamp(a[1]) - stamp(b[1]));
+  for (const [key] of oldest) {
+    if (map.size <= RATE_KEY_CAP - 1000) break;
+    map.delete(key);
+  }
+}
+
+// حد معدل الجسر: 60 طلباً/دقيقة لكل IP — عدّاد D1 ذرّي (RETURNING)
+// بمفتاح مجزّأ من IP، فلا سباق بين النسخ ولا IP صريح في القاعدة.
+// الفيضان بلا رمز يُرفض قبل هذا أصلاً. عطل D1 يسقط لخريطة عزل محدودة.
+const bridgeHits = new Map(); // احتياطي العزل فقط
+async function bridgeRateLimited(env, ip) {
+  const key = canonicalIp(ip);
+  if (env.ROUKS_DB) {
+    try {
+      await ensureSchema(env);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+      const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+      const bucket = `bridge:${hash}:${new Date().toISOString().slice(0, 16)}`;
+      const row = await env.ROUKS_DB.prepare(
+        'INSERT INTO global_limits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1 RETURNING count'
+      ).bind(bucket).first();
+      if (row && typeof row.count === 'number') return row.count > 60;
+    } catch { /* سقوط لاحتياطي العزل */ }
+  }
+  const now = Date.now();
+  const hits = (bridgeHits.get(key) || []).filter((t) => now - t < 60000);
+  if (hits.length >= 60) { bridgeHits.set(key, hits); return true; }
+  hits.push(now);
+  bridgeHits.set(key, hits);
+  boundRateMap(bridgeHits, now, 60000);
   return false;
 }
 
@@ -1500,9 +1631,13 @@ async function handleBridge(request, env, url) {
     return bridgeJson({ error: 'unauthorized' }, 401);
   }
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (bridgeRateLimited(ip)) return bridgeJson({ error: 'rate limited' }, 429);
+  if (await bridgeRateLimited(env, ip)) return bridgeJson({ error: 'rate limited' }, 429);
   if (!env.ROUKS_DB) return bridgeJson({ error: 'database not bound' }, 503);
-  await ensureSchema(env);
+  try {
+    await ensureSchema(env);
+  } catch {
+    return bridgeJson({ error: 'database unavailable' }, 503);
+  }
   const db = env.ROUKS_DB;
   const path = url.pathname;
 
@@ -1607,15 +1742,12 @@ async function readBridgeBody(request) {
 // (العميل يتصل لكل رسالة على حدة، فالحد يطابق حد المستخدم نفسه.)
 const ipLastConnectionAt = new Map();
 function ipConnectionRateLimited(ip) {
+  const key = canonicalIp(ip);
   const now = Date.now();
-  const last = ipLastConnectionAt.get(ip) || 0;
+  const last = ipLastConnectionAt.get(key) || 0;
   if (now - last < RATE_LIMIT_MS) return true;
-  ipLastConnectionAt.set(ip, now);
-  if (ipLastConnectionAt.size > 10000) {
-    for (const [key, at] of ipLastConnectionAt) {
-      if (now - at > 60000) ipLastConnectionAt.delete(key);
-    }
-  }
+  ipLastConnectionAt.set(key, now);
+  boundRateMap(ipLastConnectionAt, now, 60000);
   return false;
 }
 

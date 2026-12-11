@@ -9,8 +9,9 @@
 //     choices[0].message.tool_calls) — لأن Qwen يرجع response فارغاً حين
 //     يريد استدعاء أداة بدل إرجاع JSON نصي (EMPTY_REPLY في CALL#1، مثبت 4/4).
 //     النص-JSON يبقى احتياطياً إن أرجع النموذج JSON نصياً بدل استدعاء أصلي.
-//     التشخيص: على EMPTY_REPLY يرجع العميل التجريبي (user=test-*) شكل res
-//     الخام (DEBUG-RAW)؛ بقية المستخدمين يرون الخطأ العام فقط.
+//     الرد الفارغ من النموذج (EMPTY_REPLY) بعد نتيجة أداة يرجع نتيجة الأداة
+//     نفسها؛ وإلا يرى المستخدم الخطأ العام فقط — لا تشخيص خام
+//     (تشخيص الرد الخام أُزيل 2026-12-11: كان يسرّب شكل الرد الخام للمستخدمين التجريبيين).
 //   - أدوات: time (الخرطوم) / fetch_url / notes (D1) / remember_fact (D1)
 //     / web_search — مقطع متعمد يرجع "غير موصّل بعد" (لا واجهة بحث مجانية مختارة).
 //   - ذاكرة طويلة في D1: جدولان فقط — notes و memory (حقائق kind='fact'
@@ -219,9 +220,7 @@ async function callModelOnce(env, messages, withTools) {
     text = res.choices[0].message.content.trim();
   }
   if (text || toolCalls.length) return { text, toolCalls };
-  const err = new Error('EMPTY_REPLY');
-  err.raw = res; // التشخيص: شكل الرد الخام حين يكون فارغاً
-  throw err;
+  throw new Error('EMPTY_REPLY');
 }
 
 async function callModel(env, messages) {
@@ -506,11 +505,6 @@ export class RouksAgent {
         // النموذج يرجع أحياناً رداً فارغاً بعد نتيجة أداة (EMPTY_REPLY) —
         // حينها نتيجة الأداة نفسها هي الجواب، لا خطأ.
         if (lastToolResult !== null) return lastToolResult;
-        // تشخيص للعميل التجريبي فقط: شكل الرد الخام حين يكون فارغاً.
-        if (err && err.message === 'EMPTY_REPLY' && this.userId.startsWith('test-')) {
-          const raw = err.raw ? JSON.stringify(err.raw).slice(0, 2000) : 'no-raw';
-          return 'DEBUG-RAW: ' + raw;
-        }
         throw err;
       }
       // استدعاء أصلي أولاً (res.tool_calls)، ثم JSON نصي احتياطياً.

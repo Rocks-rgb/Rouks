@@ -11,7 +11,9 @@
 //   M5 إرسال chatHistory (الجولات السابقة فقط) بدل تجميعها دون إرسال.
 //   M6 حذف اتصال WebSocket الدائم في renderChat (بلا رمز ولا user ولا غرض).
 //   M7 معالجة ردود JSON {type:'reply'}/{type:'error'} وإشعار {type:'tool'}.
-// ما لم يُبنَ (يحتاج قرار أحمد): واجهة إعدادات لحفظ الرمز (saveAgentToken جاهزة).
+//   M8 إعدادات الرمز (2026-12-11): واجهة إعدادات في ترويسة الدردشة (زر ⚙️)
+//      تستدعي saveAgentToken؛ حقل + حفظ/مسح، والرمز لا يُعرض أبداً بعد حفظه.
+//      وتلميح في أخطاء الاتصال يوجّه إلى الإعدادات عند غياب الرمز أو خطئه.
 // التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
 // ============================================================
 
@@ -35,14 +37,16 @@ const MAX_HISTORY_SENT = 6 // يساوي MAX_CONTEXT في الوكيل — آخ�
 
 // الرمز السري: يُقرأ من التخزين المحلي ولا يُشحن داخل الكود،
 // لأن أي رمز داخل ملف JavaScript منشور يستطيع أي شخص قراءته من المتصفح.
-// يُحفظ مرة واحدة من واجهة الإعدادات (غير مبنية بعد) عبر saveAgentToken.
-// إن لم يوجد رمز، يتصل العميل بدونه (الوكيل مفتوح انتقالياً اليوم
-// لأن AGENT_TOKEN غير مضبوط).
+// يُحفظ من واجهة الإعدادات (زر ⚙️ في ترويسة الدردشة) عبر saveAgentToken،
+// ولا يُعرض أبداً بعد حفظه — الواجهة تعرض الحالة فقط (محفوظ/غير مضبوط).
 function getAgentToken() {
   return localStorage.getItem('rouks_agent_token') || ''
 }
 function saveAgentToken(token) {
   localStorage.setItem('rouks_agent_token', token)
+}
+function clearAgentToken() {
+  localStorage.removeItem('rouks_agent_token')
 }
 
 // هوية ثابتة لكل جهاز: يرسلها العميل كـ ?user= حتى لا يشترك كل المستخدمين
@@ -89,7 +93,8 @@ const style = {
   inputWrapper: 'flex:1;display:flex;align-items:center;background:#f1f5f9;border-radius:28px;border:1px solid #cbd5e1;padding:0 16px;min-width:0;',
   input: 'flex:1;padding:14px 0;border:none;outline:none;font-size:16px;background:transparent;min-width:0;',
   sendBtn: 'background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:19px;flex-shrink:0;box-shadow:0 4px 12px rgba(37,99,235,.35);',
-  logoutBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:12px;'
+  logoutBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:12px;',
+  settingsBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;'
 }
 
 function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
@@ -215,6 +220,7 @@ async function renderChat() {
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <button id="settings-btn" type="button" title="الإعدادات" style="${style.settingsBtn}">⚙️</button>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
       </header>
@@ -226,6 +232,22 @@ async function renderChat() {
           <input id="msg-input" type="text" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
         </div>
         <button id="send-btn" style="${style.sendBtn}">➤</button>
+      </div>
+      <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
+        <div style="background:white;border-radius:20px;padding:24px;max-width:400px;width:100%;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
+          <h2 style="color:#1e293b;font-size:20px;margin:0 0 4px;">الإعدادات</h2>
+          <p style="color:#64748b;font-size:13px;margin:0 0 16px;">رمز الوكيل يفصل الوصول إلى خادم Rouks.</p>
+          <label for="token-input" style="display:block;color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:6px;">رمز الوكيل (AGENT_TOKEN)</label>
+          <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="أدخل رمز الوكيل" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;outline:none;direction:ltr;text-align:left;">
+          <p id="token-status" style="color:#64748b;font-size:13px;margin:10px 0 0;"></p>
+          <p style="color:#64748b;font-size:12px;margin:8px 0 0;line-height:1.7;">يُحفظ الرمز في هذا الجهاز فقط، ويُرسل مع كل رسالة إلى الخادم. إن كان الخادم لا يتطلب رمزاً بعد، اتركه فارغاً — الدردشة تعمل بدونه. الرمز نفسه يضعه مالك الخادم في لوحة Cloudflare، ولا يظهر هنا أبداً بعد حفظه.</p>
+          <p id="token-msg" role="alert" style="color:#15803d;font-size:13px;margin:12px 0 0;display:none;"></p>
+          <div style="display:flex;gap:8px;margin-top:16px;">
+            <button id="token-save-btn" type="button" style="flex:1;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;font-weight:bold;">حفظ الرمز</button>
+            <button id="token-clear-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;">مسح الرمز</button>
+          </div>
+          <button id="settings-close-btn" type="button" style="width:100%;background:transparent;color:#64748b;border:none;padding:10px;border-radius:12px;font-size:14px;cursor:pointer;margin-top:8px;">إغلاق</button>
+        </div>
       </div>
     </div>
   `
@@ -290,6 +312,56 @@ async function renderChat() {
 
   logoutBtn.addEventListener('click', () => { if (!isBusy) renderLogin() })
 
+  // واجهة إعدادات الرمز (زر ⚙️ في الترويسة) — تستدعي saveAgentToken.
+  // الرمز لا يُعرض أبداً: الحقل يبقى فارغاً دائماً، وسطر الحالة يقول فقط
+  // إن كان محفوظاً أم لا. الحفظ يستبدل الرمز السابق، والمسح يزيله.
+  const settingsBtn = document.getElementById('settings-btn')
+  const settingsModal = document.getElementById('settings-modal')
+  const tokenInput = document.getElementById('token-input')
+  const tokenStatus = document.getElementById('token-status')
+  const tokenMsg = document.getElementById('token-msg')
+  const tokenSaveBtn = document.getElementById('token-save-btn')
+  const tokenClearBtn = document.getElementById('token-clear-btn')
+  const settingsCloseBtn = document.getElementById('settings-close-btn')
+
+  const refreshTokenStatus = () => {
+    const saved = !!getAgentToken()
+    tokenStatus.textContent = saved ? 'الحالة: الرمز محفوظ في هذا الجهاز ✓' : 'الحالة: لا يوجد رمز محفوظ'
+    tokenStatus.style.color = saved ? '#15803d' : '#64748b'
+  }
+  const showTokenMsg = (text, ok = true) => {
+    tokenMsg.textContent = text
+    tokenMsg.style.color = ok ? '#15803d' : '#b91c1c'
+    tokenMsg.style.display = 'block'
+  }
+  const openSettings = () => {
+    tokenInput.value = ''
+    tokenMsg.style.display = 'none'
+    refreshTokenStatus()
+    settingsModal.style.display = 'flex'
+    tokenInput.focus()
+  }
+  const closeSettings = () => { settingsModal.style.display = 'none' }
+
+  settingsBtn.addEventListener('click', openSettings)
+  settingsCloseBtn.addEventListener('click', closeSettings)
+  settingsModal.addEventListener('click', e => { if (e.target === settingsModal) closeSettings() })
+  tokenInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tokenSaveBtn.click() } })
+  tokenSaveBtn.addEventListener('click', () => {
+    const value = tokenInput.value.trim()
+    if (!value) { showTokenMsg('أدخل الرمز أولاً.', false); return }
+    saveAgentToken(value)
+    tokenInput.value = ''
+    refreshTokenStatus()
+    showTokenMsg('حُفظ الرمز في هذا الجهاز. سيُرسل مع الرسالة التالية.')
+  })
+  tokenClearBtn.addEventListener('click', () => {
+    clearAgentToken()
+    tokenInput.value = ''
+    refreshTokenStatus()
+    showTokenMsg('أُزيل الرمز من هذا الجهاز. ستتصل الدردشة بدونه.')
+  })
+
   // لا اتصال WebSocket دائم هنا: كل رسالة تفتح اتصالها الخاص في sendMessage
   // (askAgent). الاتصال الدائم السابق كان بلا رمز ولا user ولا غرض،
   // وكان سيعرض خطأ اتصال فور فتح الدردشة لحظة ضبط AGENT_TOKEN في الخادم.
@@ -347,6 +419,13 @@ async function renderChat() {
       input.focus()
     }
   }
+
+  // تلميح يُلحق بأخطاء الاتصال: إن كان الخادم يتطلب رمزاً ولم يُحفظ،
+  // وجّه المستخدم إلى الإعدادات بدل رسالة فشل غامضة. (العميل لا يرى
+  // رمز حالة HTTP أثناء ترقية WebSocket، فالتلميح توجيه لا تشخيص مؤكد.)
+  const authHint = () => getAgentToken()
+    ? ' إن استمر الفشل، تحقق من الرمز في الإعدادات (⚙️) — قد يكون غير صحيح.'
+    : ' إن كان الخادم يتطلب رمز وكيل، أدخله من الإعدادات (⚙️).'
 
   // يرسل رسالة واحدة عبر WebSocket ويعيد الرد الكامل.
   // يجمع القطع إن تعددت، ويكتمل عند إغلاق الوكيل للاتصال بعد الرد.
@@ -409,7 +488,7 @@ async function renderChat() {
         settled = true
         cleanup()
         if (chunks.length > 0) resolve(chunks.join(''))
-        else reject(new Error('أُغلق الاتصال دون رد.'))
+        else reject(new Error('أُغلق الاتصال دون رد.' + authHint()))
       }
 
       ws.onerror = () => {
@@ -417,7 +496,7 @@ async function renderChat() {
         settled = true
         cleanup()
         try { ws.close() } catch { /* تجاهل */ }
-        reject(new Error('فشل الاتصال بالوكيل السحابي. تأكد أن العامل منشور وأن رابط wsUrl صحيح.'))
+        reject(new Error('فشل الاتصال بالوكيل السحابي. تأكد أن العامل منشور وأن رابط wsUrl صحيح.' + authHint()))
       }
     })
   }

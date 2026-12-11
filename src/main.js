@@ -36,6 +36,12 @@
 //      نسخ على كل رسالة + قائمة ضغط مطوّل/نقر أيمن (الرسالة/المحدد)
 //      + زر نسخ داخل كل كتلة كود + تأكيد «نُسخ» وسقوط صادق عند رفض
 //      الحافظة (تحديد تلقائي). حقول الرمز خارج مسار النسخ تماماً.
+//   M13 ثيم وقائمة رسالة (2026-12-11): خلفية سوداء أساسية وزر تبديل
+//      للأبيض مع حفظ الاختيار، وفقاعات تتغير مع الثيم بتباين مقروء.
+//      قائمة ضغط مطوّل ببطاقة كاللقطة: نسخ، اختر النص، إعادة توليد،
+//      أعجبني، لا يعجبني، قراءة بصوت عالٍ (نطق الجهاز)، مشاركة
+//      (Web Share بسقوط نسخ صادق). التقييم محلي على الجهاز فقط —
+//      لا مسار خادم له، ولا يُرسل نص الرسالة لأي جهة من القائمة.
 // التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
 // ============================================================
 
@@ -143,9 +149,36 @@ let isAppUnlocked = false
 
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
+  :root, :root[data-theme="dark"] {
+    --rk-bg:#000000; --rk-chat-bg:linear-gradient(180deg,#050505 0%,#000000 100%);
+    --rk-header-bg:#0d0d0f; --rk-header-text:#f5f5f7; --rk-header-border:#26262a;
+    --rk-user-bubble-bg:linear-gradient(135deg,#2563eb,#1d4ed8); --rk-user-bubble-text:#ffffff;
+    --rk-ai-bubble-bg:#1c1c1e; --rk-ai-bubble-text:#f5f5f7; --rk-ai-bubble-border:#2c2c2e;
+    --rk-input-area-bg:rgba(13,13,15,.96); --rk-input-bg:#1c1c1e; --rk-input-text:#f5f5f7;
+    --rk-panel-bg:#1c1c1e; --rk-text:#f5f5f7; --rk-muted:#a1a1aa; --rk-faint:#8e8e93;
+    --rk-soft-bg:#2c2c2e; --rk-border:#3a3a3c; --rk-sheet-btn-bg:#2c2c2e;
+    --rk-menu-bg:#2c2c2e; --rk-menu-text:#f5f5f7; --rk-menu-sep:rgba(255,255,255,.14);
+    --rk-code-inline-bg:#2c2c2e; --rk-code-inline-text:#c7d2fe;
+    --rk-toast-bg:#f5f5f7; --rk-toast-text:#111113; --rk-media-btn-bg:#2c2c2e; --rk-media-btn-text:#93c5fd;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --rk-bg:#ffffff; --rk-chat-bg:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);
+    --rk-header-bg:#ffffff; --rk-header-text:var(--rk-text); --rk-header-border:var(--rk-border);
+    --rk-user-bubble-bg:linear-gradient(135deg,#2563eb,#1d4ed8); --rk-user-bubble-text:#ffffff;
+    --rk-ai-bubble-bg:#ffffff; --rk-ai-bubble-text:#1f2937; --rk-ai-bubble-border:var(--rk-border);
+    --rk-input-area-bg:rgba(255,255,255,.95); --rk-input-bg:var(--rk-soft-bg); --rk-input-text:var(--rk-text);
+    --rk-panel-bg:#ffffff; --rk-text:var(--rk-text); --rk-muted:var(--rk-muted); --rk-faint:var(--rk-faint);
+    --rk-soft-bg:var(--rk-soft-bg); --rk-border:var(--rk-border); --rk-sheet-btn-bg:#f8fafc;
+    --rk-menu-bg:#ffffff; --rk-menu-text:var(--rk-text); --rk-menu-sep:rgba(15,23,42,.12);
+    --rk-code-inline-bg:#e0e7ff; --rk-code-inline-text:#3730a3;
+    --rk-toast-bg:var(--rk-text); --rk-toast-text:#ffffff; --rk-media-btn-bg:#e0e7ff; --rk-media-btn-text:#1d4ed8;
+    color-scheme: light;
+  }
+  html, body { background: var(--rk-bg); }
   .markdown-content { line-height: 1.8; font-size: 15px; word-break: break-word; }
   .markdown-content pre { background: #0f172a; color: #f8fafc; padding: 12px; border-radius: 12px; overflow-x: auto; direction: ltr; text-align: left; margin: 12px 0; font-size: 14px; }
-  .markdown-content code { font-family: monospace; background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; direction: ltr; display: inline-block; }
+  .markdown-content code { font-family: monospace; background: var(--rk-code-inline-bg); color: var(--rk-code-inline-text); padding: 2px 6px; border-radius: 4px; direction: ltr; display: inline-block; }
   .markdown-content pre code { background: transparent; color: inherit; padding: 0; display: block; }
   .markdown-content p { margin: 0 0 12px 0; }
   .markdown-content p:last-child { margin-bottom: 0; }
@@ -154,17 +187,17 @@ mdStyles.textContent = `
   .rouks-press { transition: transform .12s ease, background-color .12s ease, opacity .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   .rouks-press:active { transform: scale(.96); }
   .rouks-press:focus-visible, .rouks-sheet-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
-  .rouks-sheet-btn { display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; min-height:56px; padding:12px 14px; background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; border-radius:14px; font-size:15px; font-weight:bold; cursor:pointer; text-align:right; font-family:system-ui,sans-serif; transition: transform .12s ease, background-color .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-  .rouks-sheet-btn:active { transform: scale(.98); background:#e0e7ff; }
-  .rouks-sheet-btn small { display:block; font-size:12px; font-weight:normal; color:#475569; margin-top:2px; line-height:1.6; }
+  .rouks-sheet-btn { display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; min-height:56px; padding:12px 14px; background:var(--rk-sheet-btn-bg); color:var(--rk-text); border:1px solid var(--rk-border); border-radius:14px; font-size:15px; font-weight:bold; cursor:pointer; text-align:right; font-family:system-ui,sans-serif; transition: transform .12s ease, background-color .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .rouks-sheet-btn:active { transform: scale(.98); background:var(--rk-soft-bg); }
+  .rouks-sheet-btn small { display:block; font-size:12px; font-weight:normal; color:var(--rk-muted); margin-top:2px; line-height:1.6; }
   .rouks-overlay { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:30; display:none; align-items:flex-end; justify-content:center; }
-  .rouks-panel { background:white; border-radius:20px 20px 0 0; padding:18px; width:100%; max-width:520px; max-height:92vh; overflow-y:auto; box-sizing:border-box; font-family:system-ui,sans-serif; direction:rtl; text-align:right; box-shadow:0 -8px 32px rgba(0,0,0,.25); }
+  .rouks-panel { background:var(--rk-panel-bg); color:var(--rk-text); border-radius:20px 20px 0 0; padding:18px; width:100%; max-width:520px; max-height:92vh; overflow-y:auto; box-sizing:border-box; font-family:system-ui,sans-serif; direction:rtl; text-align:right; box-shadow:0 -8px 32px rgba(0,0,0,.25); }
   @media (min-width: 640px) { .rouks-overlay { align-items:center; padding:24px; } .rouks-panel { border-radius:20px; } }
   .rouks-typing-dots::after { content:'…'; animation: rouks-dots 1.2s steps(4) infinite; }
   @keyframes rouks-dots { 0% { opacity:.2; } 50% { opacity:1; } 100% { opacity:.2; } }
   .rouks-rec-dot { width:16px; height:16px; border-radius:50%; background:#dc2626; display:inline-block; animation: rouks-pulse 1s ease-in-out infinite; }
   @keyframes rouks-pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.45; transform:scale(.8); } }
-  .rouks-progress-track { height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+  .rouks-progress-track { height:10px; background:var(--rk-soft-bg); border-radius:999px; overflow:hidden; }
   .rouks-progress-bar { height:100%; width:0; background:linear-gradient(90deg,#2563eb,#7c3aed); border-radius:999px; transition: width .2s ease; }
   .rouks-bubble { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
   .rouks-msg-actions { display:flex; justify-content:flex-end; margin-top:6px; }
@@ -173,10 +206,17 @@ mdStyles.textContent = `
   .rouks-copy-btn:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; opacity:1; }
   .markdown-content pre { position: relative; }
   .rouks-code-copy { position:absolute; top:6px; inset-inline-end:6px; min-height:36px; padding:4px 10px; border-radius:8px; border:1px solid rgba(248,250,252,.4); background:rgba(15,23,42,.85); color:#f8fafc; font-size:11px; cursor:pointer; font-family:system-ui,sans-serif; }
-  #msg-context-menu { position:fixed; z-index:40; display:none; background:white; border:1px solid #cbd5e1; border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.25); padding:6px; min-width:180px; direction:rtl; font-family:system-ui,sans-serif; }
-  #msg-context-menu button { display:block; width:100%; min-height:48px; padding:10px 14px; background:transparent; border:none; border-radius:10px; color:#1e293b; font-size:15px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; }
-  #msg-context-menu button:active { background:#e0e7ff; }
-  #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:#1e293b; color:white; padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
+  #msg-menu-scrim { position:fixed; inset:0; z-index:39; display:none; background:rgba(0,0,0,.45); }
+  #msg-context-menu { position:fixed; z-index:40; display:none; background:var(--rk-menu-bg); color:var(--rk-menu-text); border-radius:22px; box-shadow:0 16px 40px rgba(0,0,0,.45); padding:4px 0; width:min(320px,86vw); direction:rtl; font-family:system-ui,sans-serif; overflow:hidden; }
+  #msg-context-menu button { display:flex; align-items:center; gap:14px; width:100%; min-height:54px; padding:12px 18px; background:transparent; border:none; border-bottom:1px solid var(--rk-menu-sep); color:inherit; font-size:16px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; box-sizing:border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #msg-context-menu button:last-child { border-bottom:none; }
+  #msg-context-menu button:active { background:rgba(127,127,127,.18); }
+  #msg-context-menu button:focus-visible { outline:3px solid #93c5fd; outline-offset:-3px; }
+  #msg-context-menu .rk-menu-icon { width:24px; height:24px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+  #msg-context-menu .rk-menu-icon svg { width:22px; height:22px; }
+  #msg-context-menu button[aria-pressed="true"] { font-weight:bold; }
+  #msg-context-menu button[aria-pressed="true"] .rk-menu-icon { color:#f59e0b; }
+  #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:var(--rk-toast-bg); color:var(--rk-toast-text); padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
   @media (prefers-reduced-motion: reduce) {
     .rouks-press, .rouks-sheet-btn, .rouks-progress-bar { transition: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
@@ -186,18 +226,89 @@ mdStyles.textContent = `
 document.head.appendChild(mdStyles)
 
 const style = {
-  container: 'min-height:100vh;display:flex;flex-direction:column;background:#f1f5f9;font-family:system-ui,sans-serif;direction:rtl;margin:0;',
-  header: 'background:linear-gradient(135deg,#2563eb,#1d4ed8 55%,#7c3aed);color:white;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 4px 16px rgba(37,99,235,.35);position:fixed;top:0;left:0;right:0;z-index:10;',
-  chatBox: 'flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;padding-top:84px;padding-bottom:96px;background:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);',
-  userBubble: 'background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;padding:13px 16px;border-radius:20px 20px 4px 20px;max-width:85%;align-self:flex-end;box-shadow:0 4px 12px rgba(37,99,235,.25);white-space:pre-wrap;overflow-wrap:anywhere;',
-  aiBubble: 'background:white;color:#1f2937;padding:16px 18px;border-radius:20px 20px 20px 4px;max-width:92%;align-self:flex-start;box-shadow:0 4px 14px rgba(15,23,42,.08);border:1px solid #e2e8f0;overflow-wrap:anywhere;width:100%;',
-  inputArea: 'position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);padding:12px;display:flex;gap:8px;border-top:1px solid #e2e8f0;align-items:center;',
-  inputWrapper: 'flex:1;display:flex;align-items:center;background:#f1f5f9;border-radius:28px;border:1px solid #cbd5e1;padding:0 16px;min-width:0;',
-  input: 'flex:1;padding:14px 0;border:none;outline:none;font-size:16px;background:transparent;min-width:0;',
+  container: 'min-height:100vh;display:flex;flex-direction:column;background:var(--rk-bg);color:var(--rk-text);font-family:system-ui,sans-serif;direction:rtl;margin:0;',
+  header: 'background:var(--rk-header-bg);color:var(--rk-header-text);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--rk-header-border);position:fixed;top:0;left:0;right:0;z-index:10;',
+  chatBox: 'flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;padding-top:84px;padding-bottom:96px;background:var(--rk-chat-bg);',
+  userBubble: 'background:var(--rk-user-bubble-bg);color:var(--rk-user-bubble-text);padding:13px 16px;border-radius:20px 20px 4px 20px;max-width:85%;align-self:flex-end;box-shadow:0 4px 12px rgba(37,99,235,.25);white-space:pre-wrap;overflow-wrap:anywhere;',
+  aiBubble: 'background:var(--rk-ai-bubble-bg);color:var(--rk-ai-bubble-text);padding:16px 18px;border-radius:20px 20px 20px 4px;max-width:92%;align-self:flex-start;box-shadow:0 4px 14px rgba(15,23,42,.08);border:1px solid var(--rk-ai-bubble-border);overflow-wrap:anywhere;width:100%;',
+  inputArea: 'position:fixed;bottom:0;left:0;right:0;background:var(--rk-input-area-bg);backdrop-filter:blur(8px);padding:12px;display:flex;gap:8px;border-top:1px solid var(--rk-border);align-items:center;',
+  inputWrapper: 'flex:1;display:flex;align-items:center;background:var(--rk-input-bg);border-radius:28px;border:1px solid var(--rk-border);padding:0 16px;min-width:0;',
+  input: 'flex:1;padding:14px 0;border:none;outline:none;font-size:16px;background:transparent;color:var(--rk-input-text);min-width:0;',
   sendBtn: 'background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:19px;flex-shrink:0;box-shadow:0 4px 12px rgba(37,99,235,.35);',
-  logoutBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:12px;',
-  settingsBtn: 'background:rgba(255,255,255,.2);color:white;border:1px solid rgba(255,255,255,.4);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;'
+  logoutBtn: 'background:var(--rk-soft-bg);color:var(--rk-header-text);border:1px solid var(--rk-border);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:12px;',
+  settingsBtn: 'background:var(--rk-soft-bg);color:var(--rk-header-text);border:1px solid var(--rk-border);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;'
 }
+
+// THEME-MENU-LOGIC-START
+// منطق نقي بلا DOM (M13): ثيم أسود/أبيض وقائمة رسالة سباعية وتقييم
+// محلي وخطة مشاركة — قابل للاستخراج والاختبار من الملف المشحون.
+const THEME_STORAGE_KEY = 'rouks_theme';
+const FEEDBACK_STORAGE_KEY = 'rouks_feedback_v1';
+const FEEDBACK_MAX_ENTRIES = 200;
+function normalizeTheme(value) { return value === 'light' ? 'light' : 'dark'; }
+function nextTheme(value) { return normalizeTheme(value) === 'dark' ? 'light' : 'dark'; }
+// عناصر قائمة الضغط المطوّل بترتيب لقطة أحمد حرفياً.
+function msgMenuItems({ selectedText = '', rating = null } = {}) {
+  const hasSelection = typeof selectedText === 'string' && selectedText.trim().length > 0;
+  return [
+    { id: 'copy', label: hasSelection ? 'نسخ المحدد' : 'نسخ' },
+    { id: 'select', label: 'اختر النص' },
+    { id: 'regenerate', label: 'إعادة توليد' },
+    { id: 'like', label: 'أعجبني', pressed: rating === 'like' },
+    { id: 'dislike', label: 'لا يعجبني', pressed: rating === 'dislike' },
+    { id: 'speak', label: 'قراءة بصوت عالٍ' },
+    { id: 'share', label: 'مشاركة' },
+  ];
+}
+// مفتاح تقييم ثابت من الدور والنص (لا معرّف قاعدة متاح في الواجهة).
+function feedbackKey(role, text) {
+  const src = `${role === 'user' ? 'u' : 'a'}:${String(text == null ? '' : text)}`;
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) >>> 0;
+  return `fb-${h.toString(36)}-${src.length}`;
+}
+// تبديل تقييم مع سقف إدخالات: الأقدم يُحذف أولاً. يعيد خريطة جديدة.
+function feedbackToggle(map, key, rating, now) {
+  const next = (map && typeof map === 'object' && !Array.isArray(map)) ? { ...map } : {};
+  if (rating !== 'like' && rating !== 'dislike') return next;
+  if (next[key] && next[key].rating === rating) delete next[key];
+  else next[key] = { rating, at: Number.isFinite(now) ? now : 0 };
+  const keys = Object.keys(next);
+  if (keys.length > FEEDBACK_MAX_ENTRIES) {
+    keys.sort((a, b) => (next[a].at || 0) - (next[b].at || 0));
+    for (const k of keys.slice(0, keys.length - FEEDBACK_MAX_ENTRIES)) delete next[k];
+  }
+  return next;
+}
+function sharePlan({ hasShareApi } = {}) {
+  return hasShareApi ? 'web-share' : 'copy-fallback';
+}
+// THEME-MENU-LOGIC-END
+
+// ثيم أسود أساسي مع تبديل للأبيض وحفظ الاختيار على الجهاز (M13).
+// المنطق النقي (normalizeTheme/nextTheme) في كتلة THEME-MENU-LOGIC أسفل.
+function applyTheme(theme) {
+  const t = normalizeTheme(theme)
+  document.documentElement.dataset.theme = t
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#000000' : '#ffffff')
+  const btn = document.getElementById('theme-btn')
+  if (btn) {
+    btn.textContent = t === 'dark' ? '☀️' : '🌙'
+    btn.title = t === 'dark' ? 'التبديل إلى الأبيض' : 'التبديل إلى الأسود'
+    btn.setAttribute('aria-label', btn.title)
+  }
+  return t
+}
+function currentTheme() {
+  return normalizeTheme(document.documentElement.dataset.theme)
+}
+function toggleTheme() {
+  const t = applyTheme(nextTheme(currentTheme()))
+  try { localStorage.setItem(THEME_STORAGE_KEY, t) } catch { /* يعمل دون حفظ */ }
+  return t
+}
+try { applyTheme(localStorage.getItem(THEME_STORAGE_KEY)) } catch { applyTheme('dark') }
 
 function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
 
@@ -604,15 +715,15 @@ const COPY_LONG_PRESS_MOVE_PX = 12;
 function renderLogin() {
   isAppUnlocked = false
   app.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#2563eb,#7c3aed);font-family:system-ui;direction:rtl;">
-      <div style="background:white;border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
+      <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
         <div style="width:64px;height:64px;margin:0 auto 12px;background:linear-gradient(135deg,#2563eb,#7c3aed);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:30px;font-weight:bold;">R</div>
-        <h1 style="color:#1e293b;font-size:28px;margin:0 0 8px;">Rouks</h1>
-        <p style="color:#64748b;margin:0 0 24px;">أدخل رمز الدخول</p>
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid #e2e8f0;border-radius:12px;margin-bottom:16px;outline:none;">
+        <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">Rouks</h1>
+        <p style="color:var(--rk-muted);margin:0 0 24px;">أدخل رمز الدخول</p>
+        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid var(--rk-border);border-radius:12px;margin-bottom:16px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);">
         <button id="login-btn" type="button" style="width:100%;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;">دخول</button>
         <p id="error-msg" role="alert" style="color:#b91c1c;font-size:14px;margin-top:12px;display:none;"></p>
-        <p style="color:#94a3b8;font-size:11px;margin-top:16px;line-height:1.7;">رمز الدخول قفل واجهة ضد العبث العابر بالشاشة فقط — لا يشفر البيانات ولا يحمي رمز الوكيل إن وصل أحد إلى الجهاز أو المتصفح. حماية الخادم الحقيقية هي رمز الوكيل نفسه.</p>
+        <p style="color:var(--rk-faint);font-size:11px;margin-top:16px;line-height:1.7;">رمز الدخول قفل واجهة ضد العبث العابر بالشاشة فقط — لا يشفر البيانات ولا يحمي رمز الوكيل إن وصل أحد إلى الجهاز أو المتصفح. حماية الخادم الحقيقية هي رمز الوكيل نفسه.</p>
       </div>
     </div>
   `
@@ -623,11 +734,11 @@ function renderLogin() {
 function renderSetup() {
   isAppUnlocked = false
   app.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,#2563eb,#7c3aed);font-family:system-ui;direction:rtl;">
-      <div style="background:white;border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
-        <h1 style="color:#1e293b;font-size:28px;margin:0 0 8px;">أهلاً بك</h1>
-        <p style="color:#64748b;margin:0 0 24px;">أنشئ رمز دخول من 4 أرقام</p>
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid #e2e8f0;border-radius:12px;margin-bottom:16px;outline:none;">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
+      <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
+        <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">أهلاً بك</h1>
+        <p style="color:var(--rk-muted);margin:0 0 24px;">أنشئ رمز دخول من 4 أرقام</p>
+        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid var(--rk-border);border-radius:12px;margin-bottom:16px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);">
         <button id="setup-btn" type="button" style="width:100%;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;">إنشاء وحفظ</button>
         <p id="setup-error" role="alert" style="color:#b91c1c;font-size:14px;margin-top:12px;display:none;"></p>
       </div>
@@ -725,26 +836,27 @@ async function renderChat() {
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <button id="theme-btn" type="button" title="التبديل إلى الأبيض" aria-label="التبديل إلى الأبيض" style="${style.settingsBtn}">☀️</button>
           <button id="settings-btn" type="button" title="الإعدادات" style="${style.settingsBtn}">⚙️</button>
           <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
         </div>
       </header>
-      <div id="qr-panel" style="display:none;background:white;border-bottom:1px solid #e2e8f0;padding:14px;text-align:center;direction:rtl;">
-        <div style="color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:4px;">رمز QR محلي</div>
-        <p style="color:#64748b;font-size:12px;margin:0 0 10px;">يُولَّد على جهازك فقط — المحتوى لا يُرسل لأي خدمة. اكتب نصاً أو رابطاً في خانة الإدخال ثم اضغط توليد.</p>
+      <div id="qr-panel" style="display:none;background:var(--rk-panel-bg);border-bottom:1px solid var(--rk-border);padding:14px;text-align:center;direction:rtl;">
+        <div style="color:var(--rk-text);font-size:14px;font-weight:bold;margin-bottom:4px;">رمز QR محلي</div>
+        <p style="color:var(--rk-muted);font-size:12px;margin:0 0 10px;">يُولَّد على جهازك فقط — المحتوى لا يُرسل لأي خدمة. اكتب نصاً أو رابطاً في خانة الإدخال ثم اضغط توليد.</p>
         <canvas id="qr-canvas" width="264" height="264" style="display:none;margin:0 auto;background:white;"></canvas>
         <p id="qr-msg" role="alert" style="color:#b91c1c;font-size:13px;margin:8px 0 0;display:none;"></p>
         <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;">
           <button id="qr-generate-btn" type="button" style="background:#2563eb;color:white;border:none;padding:10px 18px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">توليد من نص الإدخال</button>
-          <a id="qr-download" download="rouks-qr.png" style="display:none;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:10px 18px;border-radius:12px;font-size:14px;text-decoration:none;">تنزيل PNG</a>
-          <button id="qr-close-btn" type="button" style="background:transparent;color:#64748b;border:none;padding:10px 14px;font-size:14px;cursor:pointer;">إغلاق</button>
+          <a id="qr-download" download="rouks-qr.png" style="display:none;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);padding:10px 18px;border-radius:12px;font-size:14px;text-decoration:none;">تنزيل PNG</a>
+          <button id="qr-close-btn" type="button" style="background:transparent;color:var(--rk-muted);border:none;padding:10px 14px;font-size:14px;cursor:pointer;">إغلاق</button>
         </div>
       </div>
       <main id="chat-box" style="${style.chatBox}">
         <div id="welcome-bubble" class="rouks-bubble" style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 📎 يجمع الوسائط: صورة، فيديو (فهم إطارات فقط)، تسجيل صوتي، توليد صورة، نطق، وQR محلي.</div>
       </main>
       <div style="${style.inputArea}">
-        <button id="media-btn" type="button" class="rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog" style="background:#e0e7ff;color:#1d4ed8;border:1px solid #c7d2fe;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;flex-shrink:0;">📎</button>
+        <button id="media-btn" type="button" class="rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog" style="background:var(--rk-media-btn-bg);color:var(--rk-media-btn-text);border:1px solid var(--rk-border);border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;flex-shrink:0;">📎</button>
         <input id="image-gallery-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
         <input id="image-camera-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">
         <input id="video-file" type="file" accept="video/*" style="display:none;">
@@ -755,8 +867,8 @@ async function renderChat() {
       </div>
       <div id="media-sheet" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="اختيار وسائط" style="display:none;">
         <div class="rouks-panel">
-          <h2 style="color:#1e293b;font-size:18px;margin:0 0 4px;">الوسائط</h2>
-          <p style="color:#475569;font-size:12px;margin:0 0 14px;line-height:1.7;">الصورة تُصغَّر على جهازك قبل الرفع. الفيديو لا يُرفع: تُستخرج منه حتى 4 إطارات على جهازك وتُفهم الإطارات فقط — لا صوته ولا حركته. التسجيل حتى 60 ثانية ونصه يوضع لمراجعتك قبل الإرسال.</p>
+          <h2 style="color:var(--rk-text);font-size:18px;margin:0 0 4px;">الوسائط</h2>
+          <p style="color:var(--rk-muted);font-size:12px;margin:0 0 14px;line-height:1.7;">الصورة تُصغَّر على جهازك قبل الرفع. الفيديو لا يُرفع: تُستخرج منه حتى 4 إطارات على جهازك وتُفهم الإطارات فقط — لا صوته ولا حركته. التسجيل حتى 60 ثانية ونصه يوضع لمراجعتك قبل الإرسال.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <button id="sheet-image-gallery" type="button" class="rouks-sheet-btn">🖼️<span>صورة من المعرض<small>JPEG/PNG/WebP حتى 20 ميغابايت — معاينة وتصغير قبل الإرسال</small></span></button>
             <button id="sheet-image-camera" type="button" class="rouks-sheet-btn">📷<span>صورة بالكاميرا<small>يفتح كاميرا الهاتف إن دعمها المتصفح، وإلا المعرض</small></span></button>
@@ -766,29 +878,29 @@ async function renderChat() {
             <button id="sheet-speak" type="button" class="rouks-sheet-btn">🔊<span>نطق آخر رد<small>العربي بنطق جهازك، وغيره من الخادم</small></span></button>
             <button id="qr-btn" type="button" class="rouks-sheet-btn">🔳<span>رمز QR محلي<small>يُولَّد على جهازك من نص الإدخال — صفر شبكة</small></span></button>
           </div>
-          <label style="display:flex;align-items:center;gap:10px;min-height:48px;color:#1e293b;font-size:14px;cursor:pointer;margin-top:10px;">
+          <label style="display:flex;align-items:center;gap:10px;min-height:48px;color:var(--rk-text);font-size:14px;cursor:pointer;margin-top:10px;">
             <input id="speak-replies-toggle" type="checkbox" style="width:22px;height:22px;flex-shrink:0;">
             نطق ردود Rouks تلقائياً (العربي بنطق الجهاز)
           </label>
-          <button id="media-sheet-cancel" type="button" class="rouks-press" style="width:100%;min-height:52px;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;border-radius:14px;font-size:16px;font-weight:bold;cursor:pointer;margin-top:6px;">إلغاء</button>
+          <button id="media-sheet-cancel" type="button" class="rouks-press" style="width:100%;min-height:52px;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);border-radius:14px;font-size:16px;font-weight:bold;cursor:pointer;margin-top:6px;">إلغاء</button>
         </div>
       </div>
       <div id="media-preview" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="معاينة قبل الإرسال" style="display:none;">
         <div class="rouks-panel">
-          <h2 id="preview-title" style="color:#1e293b;font-size:18px;margin:0 0 12px;">معاينة قبل الإرسال</h2>
+          <h2 id="preview-title" style="color:var(--rk-text);font-size:18px;margin:0 0 12px;">معاينة قبل الإرسال</h2>
           <div id="preview-body"></div>
-          <p id="preview-info" style="color:#475569;font-size:12px;line-height:1.8;margin:12px 0;"></p>
-          <label for="preview-question" style="display:block;color:#1e293b;font-size:13px;font-weight:bold;margin-bottom:6px;">سؤالك عنها (اختياري)</label>
-          <input id="preview-question" type="text" maxlength="300" placeholder="مثال: ما المكتوب هنا؟" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;outline:none;margin-bottom:12px;">
+          <p id="preview-info" style="color:var(--rk-muted);font-size:12px;line-height:1.8;margin:12px 0;"></p>
+          <label for="preview-question" style="display:block;color:var(--rk-text);font-size:13px;font-weight:bold;margin-bottom:6px;">سؤالك عنها (اختياري)</label>
+          <input id="preview-question" type="text" maxlength="300" placeholder="مثال: ما المكتوب هنا؟" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid var(--rk-border);border-radius:12px;font-size:15px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);margin-bottom:12px;">
           <div id="preview-progress" style="display:none;margin-bottom:12px;" role="status" aria-live="polite">
             <div class="rouks-progress-track"><div id="preview-progress-bar" class="rouks-progress-bar"></div></div>
-            <p id="preview-progress-text" style="color:#334155;font-size:13px;margin:6px 0 0;"></p>
+            <p id="preview-progress-text" style="color:var(--rk-text);font-size:13px;margin:6px 0 0;"></p>
             <button id="preview-abort-btn" type="button" class="rouks-press" style="display:none;width:100%;min-height:48px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:12px;font-size:14px;font-weight:bold;cursor:pointer;margin-top:8px;">إلغاء الرفع</button>
           </div>
           <div style="display:flex;gap:8px;">
             <button id="preview-send-btn" type="button" class="rouks-press" style="flex:2;min-height:52px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:14px;font-size:15px;font-weight:bold;cursor:pointer;">إرسال للفهم</button>
-            <button id="preview-replace-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;border-radius:14px;font-size:14px;cursor:pointer;">استبدال</button>
-            <button id="preview-cancel-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:transparent;color:#475569;border:1px solid #cbd5e1;border-radius:14px;font-size:14px;cursor:pointer;">إلغاء</button>
+            <button id="preview-replace-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);border-radius:14px;font-size:14px;cursor:pointer;">استبدال</button>
+            <button id="preview-cancel-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:transparent;color:var(--rk-muted);border:1px solid var(--rk-border);border-radius:14px;font-size:14px;cursor:pointer;">إلغاء</button>
           </div>
         </div>
       </div>
@@ -797,56 +909,57 @@ async function renderChat() {
           <div style="display:flex;align-items:center;justify-content:center;gap:10px;">
             <span class="rouks-rec-dot" aria-hidden="true"></span>
             <span style="color:#b91c1c;font-size:16px;font-weight:bold;">تسجيل</span>
-            <span id="record-time" style="color:#1e293b;font-size:20px;font-weight:bold;direction:ltr;">0:00 / 1:00</span>
+            <span id="record-time" style="color:var(--rk-text);font-size:20px;font-weight:bold;direction:ltr;">0:00 / 1:00</span>
           </div>
           <div class="rouks-progress-track" style="margin:16px 0 10px;"><div id="record-bar" class="rouks-progress-bar" style="background:#dc2626;"></div></div>
-          <p id="record-status" role="status" aria-live="polite" style="color:#475569;font-size:13px;line-height:1.8;margin:0 0 16px;">جارٍ التسجيل… الحد الأقصى 60 ثانية ثم يُرسل تلقائياً للتفريغ.</p>
+          <p id="record-status" role="status" aria-live="polite" style="color:var(--rk-muted);font-size:13px;line-height:1.8;margin:0 0 16px;">جارٍ التسجيل… الحد الأقصى 60 ثانية ثم يُرسل تلقائياً للتفريغ.</p>
           <div style="display:flex;gap:8px;">
             <button id="record-send-btn" type="button" class="rouks-press" style="flex:2;min-height:52px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;border-radius:14px;font-size:15px;font-weight:bold;cursor:pointer;">⏹ إرسال للتفريغ</button>
             <button id="record-cancel-btn" type="button" class="rouks-press" style="flex:1;min-height:52px;background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:14px;font-size:14px;font-weight:bold;cursor:pointer;">إلغاء التسجيل</button>
           </div>
         </div>
       </div>
-      <div id="msg-context-menu" role="menu" aria-label="خيارات النسخ"></div>
+      <div id="msg-menu-scrim"></div>
+      <div id="msg-context-menu" role="menu" aria-label="خيارات الرسالة"></div>
       <div id="copy-toast" role="status" aria-live="polite"></div>
       <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
-        <div style="background:white;border-radius:20px;padding:24px;max-width:400px;width:100%;max-height:88vh;overflow-y:auto;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
-          <h2 style="color:#1e293b;font-size:20px;margin:0 0 4px;">الإعدادات</h2>
-          <p style="color:#64748b;font-size:13px;margin:0 0 16px;">رمز الوكيل يفصل الوصول إلى خادم Rouks.</p>
-          <label for="token-input" style="display:block;color:#1e293b;font-size:14px;font-weight:bold;margin-bottom:6px;">رمز الوكيل (AGENT_TOKEN)</label>
-          <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="أدخل رمز الوكيل" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;outline:none;direction:ltr;text-align:left;">
-          <p id="token-status" style="color:#64748b;font-size:13px;margin:10px 0 0;"></p>
-          <p style="color:#64748b;font-size:12px;margin:8px 0 0;line-height:1.7;">يُحفظ الرمز في هذا الجهاز فقط، ويُرسل مع كل رسالة إلى الخادم. إن كان الخادم لا يتطلب رمزاً بعد، اتركه فارغاً — الدردشة تعمل بدونه. الرمز نفسه يضعه مالك الخادم في لوحة Cloudflare، ولا يظهر هنا أبداً بعد حفظه. الخروج من التطبيق لا يمسح الرمز — امسحه من هنا إن أردت إزالته من الجهاز.</p>
+        <div style="background:var(--rk-panel-bg);border-radius:20px;padding:24px;max-width:400px;width:100%;max-height:88vh;overflow-y:auto;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
+          <h2 style="color:var(--rk-text);font-size:20px;margin:0 0 4px;">الإعدادات</h2>
+          <p style="color:var(--rk-muted);font-size:13px;margin:0 0 16px;">رمز الوكيل يفصل الوصول إلى خادم Rouks.</p>
+          <label for="token-input" style="display:block;color:var(--rk-text);font-size:14px;font-weight:bold;margin-bottom:6px;">رمز الوكيل (AGENT_TOKEN)</label>
+          <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="أدخل رمز الوكيل" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid var(--rk-border);border-radius:12px;font-size:15px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);direction:ltr;text-align:left;">
+          <p id="token-status" style="color:var(--rk-muted);font-size:13px;margin:10px 0 0;"></p>
+          <p style="color:var(--rk-muted);font-size:12px;margin:8px 0 0;line-height:1.7;">يُحفظ الرمز في هذا الجهاز فقط، ويُرسل مع كل رسالة إلى الخادم. إن كان الخادم لا يتطلب رمزاً بعد، اتركه فارغاً — الدردشة تعمل بدونه. الرمز نفسه يضعه مالك الخادم في لوحة Cloudflare، ولا يظهر هنا أبداً بعد حفظه. الخروج من التطبيق لا يمسح الرمز — امسحه من هنا إن أردت إزالته من الجهاز.</p>
           <p id="token-msg" role="alert" style="color:#15803d;font-size:13px;margin:12px 0 0;display:none;"></p>
           <div style="display:flex;gap:8px;margin-top:16px;">
             <button id="token-save-btn" type="button" style="flex:1;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;font-weight:bold;">حفظ الرمز</button>
-            <button id="token-clear-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:12px;border-radius:12px;font-size:15px;cursor:pointer;">مسح الرمز</button>
+            <button id="token-clear-btn" type="button" style="flex:1;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);padding:12px;border-radius:12px;font-size:15px;cursor:pointer;">مسح الرمز</button>
           </div>
-          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
-          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">الإشعارات (push)</h3>
-          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">ملخص اليوم وتنبيه المعاينة الجاهزة يصلان إشعاراً إن وافقت. على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً (iOS 16.4+). لا اشتراك دون موافقتك.</p>
-          <p id="push-status" style="color:#64748b;font-size:13px;margin:0 0 10px;"></p>
+          <hr style="border:none;border-top:1px solid var(--rk-border);margin:20px 0;">
+          <h3 style="color:var(--rk-text);font-size:16px;margin:0 0 6px;">الإشعارات (push)</h3>
+          <p style="color:var(--rk-muted);font-size:12px;margin:0 0 10px;line-height:1.7;">ملخص اليوم وتنبيه المعاينة الجاهزة يصلان إشعاراً إن وافقت. على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً (iOS 16.4+). لا اشتراك دون موافقتك.</p>
+          <p id="push-status" style="color:var(--rk-muted);font-size:13px;margin:0 0 10px;"></p>
           <div style="display:flex;gap:8px;">
             <button id="push-enable-btn" type="button" style="flex:1;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">تفعيل الإشعارات</button>
-            <button id="push-disable-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">إيقافها</button>
+            <button id="push-disable-btn" type="button" style="flex:1;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">إيقافها</button>
           </div>
-          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
-          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">رموز الأجهزة</h3>
-          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">رمز إضافي لكل جهاز بجانب رمزك الرئيسي الذي لا يتغير. الإنشاء والإلغاء بالرمز الرئيسي فقط، والرمز الجديد يظهر مرة واحدة. إلغاؤه يوقفه فوراً ولا يقفلك.</p>
-          <input id="device-label" type="text" maxlength="80" placeholder="اسم الجهاز (مثل: الهاتف الثاني)" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid #e2e8f0;border-radius:12px;font-size:14px;outline:none;margin-bottom:8px;">
+          <hr style="border:none;border-top:1px solid var(--rk-border);margin:20px 0;">
+          <h3 style="color:var(--rk-text);font-size:16px;margin:0 0 6px;">رموز الأجهزة</h3>
+          <p style="color:var(--rk-muted);font-size:12px;margin:0 0 10px;line-height:1.7;">رمز إضافي لكل جهاز بجانب رمزك الرئيسي الذي لا يتغير. الإنشاء والإلغاء بالرمز الرئيسي فقط، والرمز الجديد يظهر مرة واحدة. إلغاؤه يوقفه فوراً ولا يقفلك.</p>
+          <input id="device-label" type="text" maxlength="80" placeholder="اسم الجهاز (مثل: الهاتف الثاني)" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--rk-border);border-radius:12px;font-size:14px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);margin-bottom:8px;">
           <button id="device-create-btn" type="button" style="width:100%;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">إنشاء رمز جهاز لهذا المعرّف</button>
           <p id="device-new-token" style="display:none;color:#1e293b;background:#fef9c3;border:1px solid #fde68a;border-radius:12px;padding:10px;font-size:12px;word-break:break-all;direction:ltr;text-align:left;margin:10px 0 0;"></p>
-          <div id="device-list" style="margin-top:10px;font-size:13px;color:#334155;"></div>
-          <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">
-          <h3 style="color:#1e293b;font-size:16px;margin:0 0 6px;">نسخة احتياطية</h3>
-          <p style="color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.7;">تصدير ملاحظاتك ومهامك وحقائقك وأفكارك JSON، واستيرادها لاحقاً (تكرار يُتخطى ومحتوى مسموم يُرفض).</p>
+          <div id="device-list" style="margin-top:10px;font-size:13px;color:var(--rk-text);"></div>
+          <hr style="border:none;border-top:1px solid var(--rk-border);margin:20px 0;">
+          <h3 style="color:var(--rk-text);font-size:16px;margin:0 0 6px;">نسخة احتياطية</h3>
+          <p style="color:var(--rk-muted);font-size:12px;margin:0 0 10px;line-height:1.7;">تصدير ملاحظاتك ومهامك وحقائقك وأفكارك JSON، واستيرادها لاحقاً (تكرار يُتخطى ومحتوى مسموم يُرفض).</p>
           <div style="display:flex;gap:8px;">
             <button id="export-btn" type="button" style="flex:1;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">تصدير</button>
-            <button id="import-btn" type="button" style="flex:1;background:#f1f5f9;color:#1e293b;border:1px solid #cbd5e1;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">استيراد</button>
+            <button id="import-btn" type="button" style="flex:1;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);padding:11px;border-radius:12px;font-size:14px;cursor:pointer;">استيراد</button>
           </div>
           <input id="import-file" type="file" accept="application/json,.json" style="display:none;">
           <p id="settings-extra-msg" role="alert" style="color:#15803d;font-size:13px;margin:12px 0 0;display:none;"></p>
-          <button id="settings-close-btn" type="button" style="width:100%;background:transparent;color:#64748b;border:none;padding:10px;border-radius:12px;font-size:14px;cursor:pointer;margin-top:8px;">إغلاق</button>
+          <button id="settings-close-btn" type="button" style="width:100%;background:transparent;color:var(--rk-muted);border:none;padding:10px;border-radius:12px;font-size:14px;cursor:pointer;margin-top:8px;">إغلاق</button>
         </div>
       </div>
     </div>
@@ -931,42 +1044,147 @@ async function renderChat() {
     })
     return btn
   }
-  // قائمة ضغط مطوّل (هاتف) / نقر أيمن (حاسوب): نسخ الرسالة، ونسخ
-  // المحدد عند وجود تحديد فعلي داخل الفقاعة.
+  // قائمة ضغط مطوّل (هاتف) / نقر أيمن (حاسوب) ببطاقة كاللقطة (M13):
+  // نسخ، اختر النص، إعادة توليد، أعجبني، لا يعجبني، قراءة بصوت عالٍ،
+  // مشاركة. كلها على نص الرسالة الظاهر فقط — لا رمز ولا سر في أي مسار،
+  // والتقييم يُحفظ على الجهاز فقط ولا يُرسل للخادم.
   const contextMenu = document.getElementById('msg-context-menu')
+  const menuScrim = document.getElementById('msg-menu-scrim')
   let contextState = null
+  let lastUserText = ''
+  const MENU_ICONS = {
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    select: '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M12 8v8M9.5 8h5M9.5 16h5"/>',
+    regenerate: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+    like: '<path d="M7 10v12H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h3zm0 0l4.2-7.2c1.6 0 2.8 1.2 2.8 2.8L13.4 10H20a2 2 0 0 1 2 2.4l-1.2 7A2 2 0 0 1 18.8 21H7"/>',
+    dislike: '<path d="M17 14V2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3zm0 0l-4.2 7.2c-1.6 0-2.8-1.2-2.8-2.8l.6-4.4H4a2 2 0 0 1-2-2.4l1.2-7A2 2 0 0 1 5.2 3H17"/>',
+    speak: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/>',
+    share: '<path d="M13 5.5L20 12l-7 6.5v-4C7 14.5 4 16 2.5 20 2.5 13 6 9.5 13 9.5z"/>',
+  }
+  const menuIcon = (id) => {
+    const span = document.createElement('span')
+    span.className = 'rk-menu-icon'
+    span.setAttribute('aria-hidden', 'true')
+    // أيقونات ثابتة من الكود فقط — لا بيانات مستخدم في هذا HTML.
+    span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MENU_ICONS[id] || ''}</svg>`
+    return span
+  }
+  const loadFeedback = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(FEEDBACK_STORAGE_KEY) || '{}')
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {}
+    } catch { return {} }
+  }
+  const rateMessage = (role, text, rating) => {
+    const key = feedbackKey(role, text)
+    const next = feedbackToggle(loadFeedback(), key, rating, Date.now())
+    try { localStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(next)) } catch { /* يبقى في الذاكرة */ }
+    return next[key] ? next[key].rating : null
+  }
+  const speakDevice = (text) => {
+    const clean = String(text || '').trim()
+    if (!clean) { showCopyToast('لا نص لقراءته.'); return }
+    if (!('speechSynthesis' in window)) {
+      showCopyToast('نطق الجهاز غير متاح في هذا المتصفح.')
+      return
+    }
+    speechSynthesis.cancel()
+    const utter = new SpeechSynthesisUtterance(clean.slice(0, 1000))
+    const arabic = mediaIsArabicText(clean)
+    utter.lang = arabic ? 'ar-SA' : 'en-US'
+    const voice = speechSynthesis.getVoices()
+      .find((v) => v.lang && v.lang.toLowerCase().startsWith(arabic ? 'ar' : 'en'))
+    if (voice) utter.voice = voice
+    speechSynthesis.speak(utter)
+  }
+  const shareMessage = async (text, bubble) => {
+    const value = String(text || '')
+    if (!value) { showCopyToast('لا نص لمشاركته.'); return }
+    if (sharePlan({ hasShareApi: typeof navigator.share === 'function' }) === 'web-share') {
+      try { await navigator.share({ text: value }); return }
+      catch (err) {
+        if (err && err.name === 'AbortError') return // ألغى المستخدم — لا رسالة
+        // سقوط صادق للنسخ أسفل.
+      }
+    }
+    const ok = await copyTextToClipboard(value, bubble)
+    if (ok) showCopyToast('المشاركة غير متاحة هنا — نُسخ النص بدلاً منها.')
+  }
+  const selectBubbleText = (bubble) => {
+    try {
+      const body = bubble.querySelector(':scope > span, :scope > div') || bubble
+      const range = document.createRange()
+      range.selectNodeContents(body)
+      const sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+      showCopyToast('حُدد النص — عدّل التحديد بمقابضه ثم انسخ.')
+    } catch { showCopyToast('تعذر التحديد التلقائي — حدّد النص بإصبعك.') }
+  }
+  const regenerateFrom = (role, text) => {
+    if (isBusy) { showCopyToast('انتظر انتهاء الرد الحالي أولاً.'); return }
+    const question = role === 'user' ? String(text || '').trim() : lastUserText
+    if (!question) { showCopyToast('لا سؤال سابق لإعادة توليده.'); return }
+    sendMessage(question)
+  }
   const closeContextMenu = () => {
     contextMenu.style.display = 'none'
+    if (menuScrim) menuScrim.style.display = 'none'
     contextMenu.replaceChildren()
     contextState = null
   }
-  const openContextMenu = (x, y, fullText, bubble) => {
+  const openContextMenu = (x, y, fullText, bubble, role) => {
     const sel = window.getSelection ? window.getSelection() : null
     const selected = sel && !sel.isCollapsed
       && bubble.contains(sel.anchorNode) ? sel.toString() : ''
-    contextState = { fullText, selected, bubble }
+    contextState = { fullText, selected, bubble, role }
+    const rating = (loadFeedback()[feedbackKey(role, fullText)] || {}).rating || null
     contextMenu.replaceChildren()
-    for (const item of copyMenuItems(selected)) {
+    for (const item of msgMenuItems({ selectedText: selected, rating })) {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.setAttribute('role', 'menuitem')
-      btn.textContent = item.id === 'message' ? '⧉ نسخ الرسالة' : '⧉ نسخ المحدد'
+      btn.dataset.menuId = item.id
+      if (item.id === 'like' || item.id === 'dislike') {
+        btn.setAttribute('aria-pressed', item.pressed ? 'true' : 'false')
+      }
+      btn.appendChild(menuIcon(item.id))
+      const label = document.createElement('span')
+      label.textContent = item.label
+      btn.appendChild(label)
       btn.addEventListener('click', async () => {
         const state = contextState
         closeContextMenu()
         if (!state) return
-        const ok = await copyTextToClipboard(
-          item.id === 'selected' ? state.selected : state.fullText, state.bubble)
-        if (ok) showCopyToast('نُسخ ✓')
+        if (item.id === 'copy') {
+          const ok = await copyTextToClipboard(state.selected || state.fullText, state.bubble)
+          if (ok) showCopyToast('نُسخ ✓')
+        } else if (item.id === 'select') {
+          selectBubbleText(state.bubble)
+        } else if (item.id === 'regenerate') {
+          regenerateFrom(state.role, state.fullText)
+        } else if (item.id === 'like' || item.id === 'dislike') {
+          const now = rateMessage(state.role, state.fullText, item.id)
+          showCopyToast(now
+            ? 'حُفظ تقييمك على هذا الجهاز.'
+            : 'أُلغي تقييمك لهذه الرسالة.')
+        } else if (item.id === 'speak') {
+          speakDevice(state.fullText)
+        } else if (item.id === 'share') {
+          await shareMessage(state.fullText, state.bubble)
+        }
       })
       contextMenu.appendChild(btn)
     }
+    if (menuScrim) menuScrim.style.display = 'block'
     contextMenu.style.display = 'block'
-    const w = contextMenu.offsetWidth || 200
-    const h = contextMenu.offsetHeight || 120
+    const w = contextMenu.offsetWidth || 320
+    const h = contextMenu.offsetHeight || 380
     contextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`
-    contextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`
+    const top = y + h > window.innerHeight - 8 ? y - h : y
+    contextMenu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`
   }
+  if (menuScrim) menuScrim.addEventListener('pointerdown', closeContextMenu)
   document.addEventListener('pointerdown', (e) => {
     if (contextMenu.style.display !== 'none' && !contextMenu.contains(e.target)) {
       closeContextMenu()
@@ -976,10 +1194,10 @@ async function renderChat() {
     if (e.key === 'Escape') closeContextMenu()
   })
   chatBox.addEventListener('scroll', closeContextMenu, { passive: true })
-  const attachCopyGestures = (bubble, fullText) => {
+  const attachCopyGestures = (bubble, fullText, role = 'assistant') => {
     bubble.addEventListener('contextmenu', (e) => {
       e.preventDefault()
-      openContextMenu(e.clientX, e.clientY, fullText, bubble)
+      openContextMenu(e.clientX, e.clientY, fullText, bubble, role)
     })
     let pressTimer = null
     let startX = 0
@@ -990,7 +1208,7 @@ async function renderChat() {
       if (e.target.closest('button, a')) return
       startX = e.clientX; startY = e.clientY
       cancelPress()
-      pressTimer = setTimeout(() => openContextMenu(startX, startY, fullText, bubble),
+      pressTimer = setTimeout(() => openContextMenu(startX, startY, fullText, bubble, role),
         COPY_LONG_PRESS_MS)
     }, { passive: true })
     bubble.addEventListener('pointermove', (e) => {
@@ -1004,7 +1222,7 @@ async function renderChat() {
   const addMessageUI = (role, text, createdAt) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = role === 'user' ? style.userBubble : style.aiBubble
-    bubble.classList.add('rouks-bubble')
+    bubble.classList.add('rouks-bubble', role === 'user' ? 'rouks-bubble-user' : 'rouks-bubble-ai')
     const rawText = String(text)
     if (role === 'user') {
       const body = document.createElement('span')
@@ -1034,7 +1252,7 @@ async function renderChat() {
     actions.className = 'rouks-msg-actions'
     actions.appendChild(makeCopyButton(() => rawText, bubble))
     bubble.appendChild(actions)
-    attachCopyGestures(bubble, rawText)
+    attachCopyGestures(bubble, rawText, role)
     chatBox.appendChild(bubble)
   }
 
@@ -1047,7 +1265,7 @@ async function renderChat() {
       actions.className = 'rouks-msg-actions'
       actions.appendChild(makeCopyButton(() => welcomeText, welcome))
       welcome.appendChild(actions)
-      attachCopyGestures(welcome, welcomeText)
+      attachCopyGestures(welcome, welcomeText, 'assistant')
     }
   }
 
@@ -1055,7 +1273,7 @@ async function renderChat() {
     const t = document.createElement('div')
     t.style.cssText = style.aiBubble
     const span = document.createElement('span')
-    span.style.cssText = 'color:#475569;font-style:italic;'
+    span.style.cssText = 'color:var(--rk-muted);font-style:italic;'
     span.className = 'rouks-typing-dots'
     span.textContent = msg
     t.appendChild(span)
@@ -1076,6 +1294,8 @@ async function renderChat() {
   if (oldMsgs.length) {
     chatBox.replaceChildren()
     oldMsgs.forEach(m => addMessageUI(m.role, m.content, m.createdAt))
+    const lastUser = [...oldMsgs].reverse().find(m => m.role === 'user')
+    if (lastUser) lastUserText = lastUser.content
   }
   requestAnimationFrame(() => { scrollToBottom(); setTimeout(scrollToBottom, 100) })
 
@@ -1084,6 +1304,8 @@ async function renderChat() {
   // واجهة إعدادات الرمز (زر ⚙️ في الترويسة) — تستدعي saveAgentToken.
   // الرمز لا يُعرض أبداً: الحقل يبقى فارغاً دائماً، وسطر الحالة يقول فقط
   // إن كان محفوظاً أم لا. الحفظ يستبدل الرمز السابق، والمسح يزيله.
+  document.getElementById('theme-btn').addEventListener('click', () => toggleTheme())
+  applyTheme(currentTheme())
   const settingsBtn = document.getElementById('settings-btn')
   const settingsModal = document.getElementById('settings-modal')
   const tokenInput = document.getElementById('token-input')
@@ -1096,7 +1318,7 @@ async function renderChat() {
   const refreshTokenStatus = () => {
     const saved = !!getAgentToken()
     tokenStatus.textContent = saved ? 'الحالة: الرمز محفوظ في هذا الجهاز ✓' : 'الحالة: لا يوجد رمز محفوظ'
-    tokenStatus.style.color = saved ? '#15803d' : '#64748b'
+    tokenStatus.style.color = saved ? '#15803d' : 'var(--rk-muted)'
   }
   const showTokenMsg = (text, ok = true) => {
     tokenMsg.textContent = text
@@ -1208,7 +1430,7 @@ async function renderChat() {
       }
       for (const d of devices) {
         const row = document.createElement('div')
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;'
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--rk-soft-bg);'
         const label = document.createElement('span')
         label.textContent = `#${d.id} ${d.label || 'جهاز'}${d.revoked_at ? ' — ملغى' : ''}`
         row.appendChild(label)
@@ -1314,7 +1536,7 @@ async function renderChat() {
   const addImageUI = (dataUrl, caption) => {
     const bubble = document.createElement('div')
     bubble.style.cssText = style.aiBubble
-    bubble.classList.add('rouks-bubble')
+    bubble.classList.add('rouks-bubble', 'rouks-bubble-ai')
     const img = document.createElement('img')
     img.src = dataUrl
     img.alt = caption || 'صورة مولّدة'
@@ -1323,7 +1545,7 @@ async function renderChat() {
     if (caption) {
       const cap = document.createElement('div')
       cap.textContent = caption
-      cap.style.cssText = 'font-size:12px;color:#475569;margin-top:6px;'
+      cap.style.cssText = 'font-size:12px;color:var(--rk-muted);margin-top:6px;'
       bubble.appendChild(cap)
     }
     if (caption) {
@@ -1331,7 +1553,7 @@ async function renderChat() {
       actions.className = 'rouks-msg-actions'
       actions.appendChild(makeCopyButton(() => caption, bubble))
       bubble.appendChild(actions)
-      attachCopyGestures(bubble, caption)
+      attachCopyGestures(bubble, caption, 'assistant')
     }
     chatBox.appendChild(bubble)
     scrollToBottom()
@@ -1596,7 +1818,7 @@ async function renderChat() {
         img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;'
         const cap = document.createElement('div')
         cap.textContent = mediaFormatDuration(frames[i].at)
-        cap.style.cssText = 'font-size:11px;color:#475569;'
+        cap.style.cssText = 'font-size:11px;color:var(--rk-muted);'
         wrap.appendChild(img); wrap.appendChild(cap)
         thumbs.appendChild(wrap)
       })
@@ -1930,16 +2152,18 @@ async function renderChat() {
     qrDownload.style.display = 'inline-block'
   })
 
-  async function sendMessage() {
+  async function sendMessage(textOverride) {
     if (isBusy) return
-    const text = input.value.trim()
+    const fromRegenerate = typeof textOverride === 'string'
+    const text = (fromRegenerate ? textOverride : input.value).trim()
     if (!text) return
 
     setBusy(true)
     try {
       addMessageUI('user', text, Date.now())
+      lastUserText = text
       try { await saveMessage('user', text) } catch (e) { console.warn('تعذر حفظ الرسالة محلياً:', e) }
-      input.value = ''
+      if (!fromRegenerate) input.value = ''
 
       // رسم الصور (موجة ج): «ارسم ...» يولّد صورة Flux عبر واجهة الوسائط.
       if (/^\s*ارسم/.test(text)) {

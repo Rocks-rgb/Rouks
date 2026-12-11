@@ -73,6 +73,7 @@ const SUITES = [
   { id: 'd', label: 'wave-d', file: join(harnessDir, 'test-wave-d-2026-12-11.mjs'), staged: true },
   { id: 'e', label: 'wave-e', file: join(harnessDir, 'test-wave-e-2026-12-11.mjs'), staged: true },
   { id: 'qr', label: 'qr', file: join(harnessDir, 'test-qr-2026-12-11.mjs'), staged: true },
+  { id: 'theme', label: 'theme-menu', file: join(harnessDir, 'test-theme-menu-2026-12-11.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

@@ -207,23 +207,6 @@ mdStyles.textContent = `
   .rouks-progress-track { height:10px; background:var(--rk-soft-bg); border-radius:999px; overflow:hidden; }
   .rouks-progress-bar { height:100%; width:0; background:linear-gradient(90deg,#2563eb,#7c3aed); border-radius:999px; transition: width .2s ease; }
   .rouks-bubble { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
-  .rouks-msg-actions { display:flex; justify-content:flex-end; margin-top:4px; }
-  /* أيقونة نسخ تفاعلية (اختيار 2026-12-11 بدل حبة النسخ): دائرة
-     شفافة بأيقونة مربعين، تنضغط بحركة عند اللمس وتتحول لعلامة صح
-     خضراء نابضة عند نجاح النسخ. */
-  .rouks-copy-btn { position:relative; width:48px; height:48px; min-width:48px; min-height:48px; padding:0; border-radius:50%; border:none; background:transparent; color:inherit; cursor:pointer; opacity:.75; display:inline-flex; align-items:center; justify-content:center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select:none; -webkit-user-select:none; transition: opacity .15s ease, transform .15s ease, background-color .15s ease, color .15s ease; }
-  .rouks-copy-btn svg { width:22px; height:22px; pointer-events:none; }
-  .rouks-copy-btn:hover { opacity:1; background:rgba(100,116,139,.16); }
-  .rouks-copy-btn:active { transform: scale(.86); opacity:1; background:rgba(100,116,139,.28); }
-  .rouks-copy-btn.rouks-copied { background:#16a34a; color:#fff; opacity:1; animation: rouks-copy-pop .45s ease; }
-  @keyframes rouks-copy-pop { 0% { transform: scale(.8); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
-  @media (prefers-reduced-motion: reduce) { .rouks-copy-btn { transition:none; } .rouks-copy-btn.rouks-copied { animation:none; } }
-  .rouks-copy-btn:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; opacity:1; }
-  .markdown-content pre { position: relative; }
-  .rouks-code-copy { position:absolute; top:6px; inset-inline-end:6px; width:40px; height:40px; min-width:40px; min-height:40px; padding:0; border-radius:50%; border:none; background:rgba(15,23,42,.85); color:#f8fafc; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .15s ease, background-color .15s ease; }
-  .rouks-code-copy svg { width:19px; height:19px; pointer-events:none; }
-  .rouks-code-copy:active { transform: scale(.86); }
-  .rouks-code-copy.rouks-copied { background:#16a34a; color:#fff; animation: rouks-copy-pop .45s ease; }
   #msg-menu-scrim { position:fixed; inset:0; z-index:39; display:none; background:rgba(0,0,0,.45); }
   #msg-context-menu { position:fixed; z-index:40; display:none; background:var(--rk-menu-bg); color:var(--rk-menu-text); border-radius:22px; box-shadow:0 16px 40px rgba(0,0,0,.45); padding:4px 0; width:min(320px,86vw); direction:rtl; font-family:system-ui,sans-serif; overflow:hidden; }
   #msg-context-menu button { display:flex; align-items:center; gap:14px; width:100%; min-height:54px; padding:12px 18px; background:transparent; border:none; border-bottom:1px solid var(--rk-menu-sep); color:inherit; font-size:16px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; box-sizing:border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -1065,10 +1048,14 @@ async function renderChat() {
   let isBusy = false
 
   const scrollToBottom = () => { chatBox.scrollTop = chatBox.scrollHeight }
-
+  // بأمر أحمد 2026-12-11: الدخول يبقى في أول المحادثة، لا نزول تلقائي.
+  // التمرير التلقائي فقط إن أرسل رسالة أو كان أصلاً قرب الأسفل.
+  let stickToBottom = false
+  chatBox.addEventListener('scroll', () => {
+    stickToBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120
+  }, { passive: true })
   const observer = new MutationObserver(() => {
-    const nearBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120
-    if (nearBottom) scrollToBottom()
+    if (stickToBottom) scrollToBottom()
   })
   observer.observe(chatBox, { childList: true, subtree: true })
 
@@ -1121,35 +1108,6 @@ async function renderChat() {
     } catch { /* رسالة أخيرة أسفل */ }
     showCopyToast('تعذر النسخ في هذا المتصفح — حدّد النص يدوياً وانسخه.')
     return false
-  }
-  // أيقونات ثابتة من الكود فقط — لا بيانات مستخدم في هذا HTML.
-  const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
-  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>'
-  const makeCopyButton = (getText, sourceEl, label = 'نسخ') => {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'rouks-copy-btn'
-    btn.innerHTML = COPY_ICON
-    btn.title = label
-    btn.setAttribute('aria-label', label === 'نسخ' ? 'نسخ الرسالة كاملة' : label)
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation()
-      if (btn.disabled) return
-      btn.disabled = true
-      try {
-        const ok = await copyTextToClipboard(getText(), sourceEl)
-        if (ok) {
-          btn.classList.add('rouks-copied')
-          btn.innerHTML = CHECK_ICON
-          showCopyToast('نُسخ ✓')
-          setTimeout(() => {
-            btn.classList.remove('rouks-copied')
-            btn.innerHTML = COPY_ICON
-          }, 1600)
-        }
-      } finally { btn.disabled = false }
-    })
-    return btn
   }
   // قائمة ضغط مطوّل (هاتف) / نقر أيمن (حاسوب) ببطاقة كاللقطة (M13):
   // نسخ، اختر النص، إعادة توليد، أعجبني، لا يعجبني، قراءة بصوت عالٍ،
@@ -1342,14 +1300,6 @@ async function renderChat() {
       const body = document.createElement('div')
       body.innerHTML = DOMPurify.sanitize(marked.parse(rawText))
       bubble.appendChild(body)
-      // زر نسخ مستقل داخل كل كتلة كود — ينسخ الكود وحده.
-      body.querySelectorAll('pre').forEach((pre) => {
-        const code = pre.querySelector('code')
-        const btn = makeCopyButton(
-          () => (code ? code.textContent : pre.textContent), pre, 'نسخ الكود')
-        btn.className = 'rouks-code-copy'
-        pre.appendChild(btn)
-      })
     }
     if (createdAt) {
       const t = document.createElement('span')
@@ -1357,23 +1307,15 @@ async function renderChat() {
       t.textContent = formatTime(createdAt)
       bubble.appendChild(t)
     }
-    const actions = document.createElement('div')
-    actions.className = 'rouks-msg-actions'
-    actions.appendChild(makeCopyButton(() => rawText, bubble))
-    bubble.appendChild(actions)
     attachCopyGestures(bubble, rawText, role)
     chatBox.appendChild(bubble)
   }
 
-  // فقاعة الترحيب الثابتة تأخذ زر النسخ والإيماءات كباقي الرسائل.
+  // فقاعة الترحيب: إيماءات الضغط المطوّل فقط، بلا أيقونة نسخ ظاهرة.
   {
     const welcome = document.getElementById('welcome-bubble')
     if (welcome) {
       const welcomeText = welcome.textContent.trim()
-      const actions = document.createElement('div')
-      actions.className = 'rouks-msg-actions'
-      actions.appendChild(makeCopyButton(() => welcomeText, welcome))
-      welcome.appendChild(actions)
       attachCopyGestures(welcome, welcomeText, 'assistant')
     }
   }
@@ -1398,7 +1340,7 @@ async function renderChat() {
     if (mb) { mb.disabled = busy; mb.style.opacity = busy ? '0.6' : '1' }
   }
 
-  // تحميل الرسائل المحفوظة، ثم النزول لآخر رسالة عند الدخول
+  // تحميل الرسائل المحفوظة والبقاء في أول المحادثة عند الدخول (أمر أحمد)
   const oldMsgs = await loadMessages()
   if (oldMsgs.length) {
     chatBox.replaceChildren()
@@ -1406,7 +1348,7 @@ async function renderChat() {
     const lastUser = [...oldMsgs].reverse().find(m => m.role === 'user')
     if (lastUser) lastUserText = lastUser.content
   }
-  requestAnimationFrame(() => { scrollToBottom(); setTimeout(scrollToBottom, 100) })
+  requestAnimationFrame(() => { stickToBottom = false; chatBox.scrollTop = 0 })
 
   logoutBtn.addEventListener('click', () => { if (!isBusy) { observer.disconnect(); renderLogin() } }) // F-22: فصل المراقب
 
@@ -1658,14 +1600,10 @@ async function renderChat() {
       bubble.appendChild(cap)
     }
     if (caption) {
-      const actions = document.createElement('div')
-      actions.className = 'rouks-msg-actions'
-      actions.appendChild(makeCopyButton(() => caption, bubble))
-      bubble.appendChild(actions)
       attachCopyGestures(bubble, caption, 'assistant')
     }
     chatBox.appendChild(bubble)
-    scrollToBottom()
+    if (stickToBottom) scrollToBottom()
   }
   const mediaFail = (label, err) => {
     addMessageUI('assistant', `❌ ${label}: ${err && err.message ? err.message : err}`, Date.now())
@@ -2269,7 +2207,9 @@ async function renderChat() {
 
     setBusy(true)
     try {
+      stickToBottom = true
       addMessageUI('user', text, Date.now())
+      scrollToBottom()
       lastUserText = text
       try { await saveMessage('user', text) } catch (e) { console.warn('تعذر حفظ الرسالة محلياً:', e) }
       if (!fromRegenerate) input.value = ''

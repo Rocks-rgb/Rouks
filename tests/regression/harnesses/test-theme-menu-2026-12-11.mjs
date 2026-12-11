@@ -125,9 +125,9 @@ check('التقييم محلي موثق ولا مسار خادم له',
   && !/rateMessage[\s\S]{0,500}(apiFetch|fetch\()/.test(mainSrc));
 
 console.log('== لا كسر ==');
-check('زر الوسائط الموحد ونسخ الكود والتحديد باقية',
+check('زر الوسائط الموحد والتحديد باقيان، بلا أيقونة نسخ ظاهرة',
   mainSrc.includes('id="media-btn"')
-  && mainSrc.includes('rouks-code-copy')
+  && !mainSrc.includes('rouks-code-copy') && !mainSrc.includes('makeCopyButton')
   && mainSrc.includes('user-select: text'));
 check('لا رمز في مسارات القائمة (نسخ/مشاركة/نطق من نص الفقاعة فقط)',
   !/shareMessage[\s\S]{0,700}getAgentToken/.test(mainSrc)

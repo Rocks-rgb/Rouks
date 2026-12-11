@@ -137,12 +137,11 @@ check('تقليل حركة + أهداف لمس 48/56',
 check('لا كسر: PIN/إعدادات/push/QR موجودة',
   has('pin-input') && has('settings-btn') && has('push-enable-btn')
   && has('qr-generate-btn'));
-check('نسخ: زر كل رسالة + تحديد نص + قائمة سياق + ضغط مطوّل',
-  has('rouks-copy-btn') && has('user-select: text')
-  && has('contextmenu') && has('COPY_LONG_PRESS_MS'));
-check('نسخ كتلة كود مستقل + تأكيد نُسخ + سقوط تحديد',
-  has('rouks-code-copy') && has('نُسخ ✓')
-  && has('حُدد النص، انسخه يدوياً'));
+check('نسخ: قائمة ضغط مطوّل فقط، بلا أيقونة ظاهرة (أمر أحمد)',
+  !has('rouks-copy-btn') && !has('makeCopyButton') && has('user-select: text')
+  && has('contextmenu') && has('COPY_LONG_PRESS_MS') && has('نسخ الكل'));
+check('تأكيد نُسخ + سقوط تحديد من القائمة',
+  has('نُسخ ✓') && has('حُدد النص، انسخه يدوياً'));
 check('حقول الرمز خارج النسخ: password ولا زر نسخ في الإعدادات',
   has('id="token-input" type="password"')
   && !/token-input[\s\S]{0,400}makeCopyButton/.test(mainSrc));

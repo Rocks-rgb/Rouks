@@ -50,15 +50,12 @@ check('شرح بلا محتوى مزوّد عن أخبار اليوم يُبوَ
 check('رابط معطى لا يُبوَّب (مسار جلب)', classifyCurrentQuestion('لخص https://example.com/news-today') === false);
 check('حقيقة ثابتة لا تُبوَّب', classifyCurrentQuestion('ما عاصمة السودان؟') === false);
 
-// زر النسخ: تفاعل فعلي وتأكيد بصري وسقوط صادق
-check('زر نسخ داخل الفقاعة', main.includes('rouks-msg-actions') && main.includes('makeCopyButton'));
-check('أيقونة نسخ SVG لا حبة نصية', main.includes('COPY_ICON') && main.includes('CHECK_ICON') && !main.includes('⧉'));
-check('حركة نبض عند النسخ', main.includes('rouks-copy-pop'));
-check('هدف لمس 48px', /\.rouks-copy-btn \{[^}]*width:48px[^}]*height:48px/.test(main));
-check('حالة نُسخ بصرية مميزة', main.includes('rouks-copied'));
-check('ضغط مطوّل على زر النسخ لا يفتح القائمة', /contextmenu[\s\S]{0,200}closest\('button, a'\)/.test(main));
+// النسخ فقط من قائمة الضغط المطوّل (أمر أحمد 2026-12-11): لا أيقونة ظاهرة
+check('لا أيقونة نسخ ظاهرة أسفل الفقاعات', !main.includes('rouks-msg-actions') && !main.includes('makeCopyButton') && !main.includes('rouks-copy-btn') && !main.includes('rouks-code-copy'));
+check('قائمة ضغط مطوّل: نسخ الكل/تحديد/مشاركة', main.includes('نسخ الكل') && main.includes('تحديد للنسخ') && main.includes('مشاركة') && main.includes('COPY_LONG_PRESS_MS'));
+check('دخول بلا نزول تلقائي: أول المحادثة', main.includes('stickToBottom = false; chatBox.scrollTop = 0') && !main.includes('setTimeout(scrollToBottom, 100)'));
+check('تمرير تلقائي عند الإرسال أو قرب الأسفل فقط', main.includes('stickToBottom = true') && main.includes('if (stickToBottom) scrollToBottom()'));
 check('سقوط execCommand يركّز الحقل قبل التحديد', main.includes('ta.focus()'));
-check('تأكيد فوري عند الضغط', main.includes("btn.classList.add('rouks-pressing')") || main.includes('rouks-copy-btn:active'));
 
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -42,6 +42,11 @@
 //      أعجبني، لا يعجبني، قراءة بصوت عالٍ (نطق الجهاز)، مشاركة
 //      (Web Share بسقوط نسخ صادق). التقييم محلي على الجهاز فقط —
 //      لا مسار خادم له، ولا يُرسل نص الرسالة لأي جهة من القائمة.
+//   M14 تصميم البطاقات العصرية المعتمد (2026-12-11): أفاتار مربع أزرق
+//      ونقطة حالة نابضة، رقائق إجراءات سريعة وبطاقات تفاعلية في شاشة
+//      الترحيب ترسل أسئلتها فعلياً، فقاعات بحركة دخول، وقائمة ضغط
+//      مطوّل بصيغة التصميم: نسخ الكل/مشاركة/تحديد للنسخ بأيقونات SVG
+//      عصرية (مستطيلان/عقد متصلة/مقص) مع بقية عناصر القائمة السباعية.
 // التفاصيل: CLOUD-MAINJS-DRIFT-REPORT.md في المجلد نفسه.
 // ============================================================
 
@@ -160,19 +165,21 @@ mdStyles.textContent = `
     --rk-menu-bg:#2c2c2e; --rk-menu-text:#f5f5f7; --rk-menu-sep:rgba(255,255,255,.14);
     --rk-code-inline-bg:#2c2c2e; --rk-code-inline-text:#c7d2fe;
     --rk-toast-bg:#f5f5f7; --rk-toast-text:#111113; --rk-media-btn-bg:#2c2c2e; --rk-media-btn-text:#93c5fd;
+    --rk-card-bg:#1c1c1e; --rk-chip-bg:#1c1c1e; --rk-chip-text:#93c5fd;
     color-scheme: dark;
   }
   :root[data-theme="light"] {
-    --rk-bg:#ffffff; --rk-chat-bg:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);
-    --rk-header-bg:#ffffff; --rk-header-text:var(--rk-text); --rk-header-border:var(--rk-border);
-    --rk-user-bubble-bg:linear-gradient(135deg,#2563eb,#1d4ed8); --rk-user-bubble-text:#ffffff;
-    --rk-ai-bubble-bg:#ffffff; --rk-ai-bubble-text:#1f2937; --rk-ai-bubble-border:var(--rk-border);
-    --rk-input-area-bg:rgba(255,255,255,.95); --rk-input-bg:var(--rk-soft-bg); --rk-input-text:var(--rk-text);
-    --rk-panel-bg:#ffffff; --rk-text:var(--rk-text); --rk-muted:var(--rk-muted); --rk-faint:var(--rk-faint);
-    --rk-soft-bg:var(--rk-soft-bg); --rk-border:var(--rk-border); --rk-sheet-btn-bg:#f8fafc;
-    --rk-menu-bg:#ffffff; --rk-menu-text:var(--rk-text); --rk-menu-sep:rgba(15,23,42,.12);
+    --rk-bg:#eef2f7; --rk-chat-bg:#eef2f7;
+    --rk-header-bg:#ffffff; --rk-header-text:#0f172a; --rk-header-border:#e5eaf2;
+    --rk-user-bubble-bg:#2563eb; --rk-user-bubble-text:#ffffff;
+    --rk-ai-bubble-bg:#ffffff; --rk-ai-bubble-text:#0f172a; --rk-ai-bubble-border:transparent;
+    --rk-input-area-bg:rgba(255,255,255,.9); --rk-input-bg:#ffffff; --rk-input-text:#0f172a;
+    --rk-panel-bg:#ffffff; --rk-text:#0f172a; --rk-muted:#64748b; --rk-faint:#94a3b8;
+    --rk-soft-bg:#eef2f7; --rk-border:#e5eaf2; --rk-sheet-btn-bg:#f8fafc;
+    --rk-menu-bg:#ffffff; --rk-menu-text:#0f172a; --rk-menu-sep:#e5eaf2;
     --rk-code-inline-bg:#e0e7ff; --rk-code-inline-text:#3730a3;
-    --rk-toast-bg:var(--rk-text); --rk-toast-text:#ffffff; --rk-media-btn-bg:#e0e7ff; --rk-media-btn-text:#1d4ed8;
+    --rk-toast-bg:#111827; --rk-toast-text:#ffffff; --rk-media-btn-bg:#e0e7ff; --rk-media-btn-text:#1d4ed8;
+    --rk-card-bg:#ffffff; --rk-chip-bg:#ffffff; --rk-chip-text:#1d4ed8;
     color-scheme: light;
   }
   html, body { background: var(--rk-bg); }
@@ -228,7 +235,26 @@ mdStyles.textContent = `
   #msg-context-menu button[aria-pressed="true"] { font-weight:bold; }
   #msg-context-menu button[aria-pressed="true"] .rk-menu-icon { color:#f59e0b; }
   #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:var(--rk-toast-bg); color:var(--rk-toast-text); padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
+  /* تصميم البطاقات العصرية المعتمد (M14) */
+  .rk-status-dot { width:8px; height:8px; border-radius:50%; background:#22c55e; display:inline-block; animation: rk-dot-pulse 1.6s infinite; }
+  @keyframes rk-dot-pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.5); opacity:.5; } }
+  .rouks-bubble { animation: rk-bubble-in .35s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes rk-bubble-in { from { opacity:0; transform:translateY(14px) scale(.96); } to { opacity:1; transform:none; } }
+  .rk-actions { display:flex; gap:10px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:none; }
+  .rk-chip { flex:none; border:none; cursor:pointer; padding:10px 16px; min-height:44px; font-size:14px; font-weight:600; font-family:system-ui,sans-serif; background:var(--rk-chip-bg); color:var(--rk-chip-text); border-radius:12px; box-shadow:0 3px 10px rgba(15,23,42,.08); transition:transform .15s; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .rk-chip:active { transform:scale(.93); }
+  .rk-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .rk-card { border:none; cursor:pointer; text-align:right; padding:16px; font-family:system-ui,sans-serif; background:var(--rk-card-bg); color:var(--rk-text); border-radius:18px; box-shadow:0 6px 18px rgba(15,23,42,.08); border-top:4px solid #2563eb; transition:transform .2s, box-shadow .2s; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .rk-card:nth-child(2) { border-top-color:#059669; } .rk-card:nth-child(3) { border-top-color:#d97706; } .rk-card:nth-child(4) { border-top-color:#db2777; }
+  .rk-card:hover { transform:translateY(-4px); box-shadow:0 14px 30px rgba(15,23,42,.14); }
+  .rk-card:active { transform:scale(.96); }
+  .rk-card .rk-card-ic { font-size:26px; display:block; margin-bottom:8px; }
+  .rk-card b { display:block; font-size:15px; margin-bottom:4px; }
+  .rk-card span { font-size:12.5px; opacity:.8; line-height:1.5; }
+  #msg-context-menu .rk-menu-icon { color:#2563eb; }
   @media (prefers-reduced-motion: reduce) {
+    .rouks-bubble, .rk-status-dot { animation: none; }
+    .rk-chip, .rk-card { transition: none; }
     .rouks-press, .rouks-sheet-btn, .rouks-progress-bar { transition: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
     .rouks-typing-dots::after, .rouks-rec-dot { animation: none; }
@@ -262,8 +288,8 @@ function nextTheme(value) { return normalizeTheme(value) === 'dark' ? 'light' : 
 function msgMenuItems({ selectedText = '', rating = null } = {}) {
   const hasSelection = typeof selectedText === 'string' && selectedText.trim().length > 0;
   return [
-    { id: 'copy', label: hasSelection ? 'نسخ المحدد' : 'نسخ' },
-    { id: 'select', label: 'اختر النص' },
+    { id: 'copy', label: hasSelection ? 'نسخ المحدد' : 'نسخ الكل' },
+    { id: 'select', label: 'تحديد للنسخ' },
     { id: 'regenerate', label: 'إعادة توليد' },
     { id: 'like', label: 'أعجبني', pressed: rating === 'like' },
     { id: 'dislike', label: 'لا يعجبني', pressed: rating === 'dislike' },
@@ -882,10 +908,10 @@ async function renderChat() {
     <div style="${style.container}">
       <header style="${style.header}">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div style="width:40px;height:40px;background:white;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#2563eb;font-weight:bold;font-size:19px;">R</div>
+          <div style="width:46px;height:46px;background:#2563eb;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;flex:none;">R</div>
           <div>
             <h1 style="margin:0;font-size:18px;">Rouks AI</h1>
-            <div style="font-size:11px;opacity:.85;">مساعدك الشخصي</div>
+            <div style="font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px;"><span class="rk-status-dot" aria-hidden="true"></span>متصل، جاهز لخدمتك</div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
@@ -907,6 +933,19 @@ async function renderChat() {
       </div>
       <main id="chat-box" style="${style.chatBox}">
         <div id="welcome-bubble" class="rouks-bubble" style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 📎 يجمع الوسائط: صورة، فيديو (فهم إطارات فقط)، تسجيل صوتي، توليد صورة، نطق، وQR محلي.</div>
+        <div class="rk-actions" id="rk-actions">
+          <button type="button" class="rk-chip" data-q="ما طقس الخرطوم اليوم؟">🌤 الطقس</button>
+          <button type="button" class="rk-chip" data-q="اكتب لي قصة قصيرة">✍️ قصة</button>
+          <button type="button" class="rk-chip" data-q="حلّل هذا الكود">💻 تحليل كود</button>
+          <button type="button" class="rk-chip" data-q="ذكّرني غداً صباحاً">⏰ تذكير</button>
+          <button type="button" class="rk-chip" data-q="ترجم هذه الجملة">🌍 ترجمة</button>
+        </div>
+        <div class="rk-cards" id="rk-cards">
+          <button type="button" class="rk-card" data-q="علّمني شيئاً جديداً اليوم"><span class="rk-card-ic">🎓</span><b>تعلّم</b><span>درس قصير كل يوم</span></button>
+          <button type="button" class="rk-card" data-q="لنلعب لعبة سريعة"><span class="rk-card-ic">🎮</span><b>العب</b><span>تحدي ذكاء من دقيقة</span></button>
+          <button type="button" class="rk-card" data-q="ما خطتي اليوم؟"><span class="rk-card-ic">🗂</span><b>خطتي</b><span>مهامك ومواعيدك</span></button>
+          <button type="button" class="rk-card" data-q="اصنع لي صورة"><span class="rk-card-ic">🎨</span><b>اصنع</b><span>صور وفيديو ونصوص</span></button>
+        </div>
       </main>
       <div style="${style.inputArea}">
         <button id="media-btn" type="button" class="rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog" style="background:var(--rk-media-btn-bg);color:var(--rk-media-btn-text);border:1px solid var(--rk-border);border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;flex-shrink:0;">📎</button>
@@ -1122,12 +1161,12 @@ async function renderChat() {
   let lastUserText = ''
   const MENU_ICONS = {
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    select: '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M12 8v8M9.5 8h5M9.5 16h5"/>',
+    select: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
     regenerate: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
     like: '<path d="M7 10v12H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h3zm0 0l4.2-7.2c1.6 0 2.8 1.2 2.8 2.8L13.4 10H20a2 2 0 0 1 2 2.4l-1.2 7A2 2 0 0 1 18.8 21H7"/>',
     dislike: '<path d="M17 14V2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3zm0 0l-4.2 7.2c-1.6 0-2.8-1.2-2.8-2.8l.6-4.4H4a2 2 0 0 1-2-2.4l1.2-7A2 2 0 0 1 5.2 3H17"/>',
     speak: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8"/>',
-    share: '<path d="M13 5.5L20 12l-7 6.5v-4C7 14.5 4 16 2.5 20 2.5 13 6 9.5 13 9.5z"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/>',
   }
   const menuIcon = (id) => {
     const span = document.createElement('span')
@@ -2363,6 +2402,10 @@ async function renderChat() {
   }
 
   sendBtn.addEventListener('click', sendMessage)
+  // رقائق وبطاقات التصميم المعتمد: ترسل سؤالها فعلياً عبر sendMessage.
+  document.querySelectorAll('#rk-actions [data-q], #rk-cards [data-q]').forEach((el) => {
+    el.addEventListener('click', () => { if (!isBusy) sendMessage(el.dataset.q) })
+  })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage() }
   })

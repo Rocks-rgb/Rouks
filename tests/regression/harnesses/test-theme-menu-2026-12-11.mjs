@@ -43,7 +43,7 @@ check('التبديل ذهاباً وإياباً',
   && logic.nextTheme('garbage') === 'light');
 check('مفتاح حفظ الثيم ثابت', logic.THEME_STORAGE_KEY === 'rouks_theme');
 check('خلفية سوداء أساسية وبيضاء في light',
-  mainSrc.includes('--rk-bg:#000000') && mainSrc.includes('--rk-bg:#ffffff')
+  mainSrc.includes('--rk-bg:#000000') && mainSrc.includes('--rk-bg:#eef2f7')
   && mainSrc.includes(':root[data-theme="light"]'));
 check('فقاعات تتغير مع الثيم (متغيرات مختلفة لا قلب أعمى)',
   mainSrc.includes('--rk-ai-bubble-bg:#1c1c1e')
@@ -61,12 +61,12 @@ console.log('== قائمة سباعية ==');
 const items = logic.msgMenuItems({});
 check('سبعة عناصر بترتيب اللقطة حرفياً',
   JSON.stringify(items.map((i) => i.label)) === JSON.stringify(
-    ['نسخ', 'اختر النص', 'إعادة توليد', 'أعجبني', 'لا يعجبني',
+    ['نسخ الكل', 'تحديد للنسخ', 'إعادة توليد', 'أعجبني', 'لا يعجبني',
      'قراءة بصوت عالٍ', 'مشاركة']), JSON.stringify(items));
 check('مع تحديد يصير النسخ للمحدد وتبقى سبعة',
   logic.msgMenuItems({ selectedText: 'جزء' }).length === 7
   && logic.msgMenuItems({ selectedText: 'جزء' })[0].label === 'نسخ المحدد'
-  && logic.msgMenuItems({ selectedText: '   ' })[0].label === 'نسخ');
+  && logic.msgMenuItems({ selectedText: '   ' })[0].label === 'نسخ الكل');
 check('حالة التقييم تنعكس pressed',
   logic.msgMenuItems({ rating: 'like' })[3].pressed === true
   && logic.msgMenuItems({ rating: 'like' })[4].pressed === false
@@ -136,6 +136,22 @@ check('إيماءات القائمة على كل الفقاعات بما فيه�
   mainSrc.includes('attachCopyGestures(bubble, rawText, role)')
   && mainSrc.includes("attachCopyGestures(bubble, caption, 'assistant')")
   && mainSrc.includes("attachCopyGestures(welcome, welcomeText, 'assistant')"));
+
+console.log('== تصميم البطاقات العصرية المعتمد M14 ==');
+check('رقائق وبطاقات ترحيب موصولة بالإرسال الفعلي',
+  mainSrc.includes('id="rk-actions"') && mainSrc.includes('id="rk-cards"')
+  && mainSrc.includes("sendMessage(el.dataset.q)")
+  && (mainSrc.match(/data-q=/g) || []).length >= 9);
+check('أفاتار مربع أزرق ونقطة حالة نابضة',
+  mainSrc.includes('background:#2563eb;border-radius:16px')
+  && mainSrc.includes('rk-status-dot') && mainSrc.includes('متصل، جاهز لخدمتك'));
+check('أيقونات SVG عصرية: عقد مشاركة ومقص تحديد',
+  mainSrc.includes('<circle cx="18" cy="5" r="3"/>')
+  && mainSrc.includes('<circle cx="6" cy="6" r="3"/>')
+  && mainSrc.includes('M20 4 8.12 15.88'));
+check('حركة دخول فقاعات مع احترام تقليل الحركة',
+  mainSrc.includes('rk-bubble-in')
+  && mainSrc.includes('.rouks-bubble, .rk-status-dot { animation: none; }'));
 
 console.log(`theme-menu: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

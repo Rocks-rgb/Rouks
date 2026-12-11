@@ -22,7 +22,12 @@
 // توافق انتقالي (2026-12-08 — لأن السر غير مضبوط بعد والعميل الحالي نص خام):
 //   - المصادقة تُفرض فقط إن كان AGENT_TOKEN مضبوطاً؛ قبله الدخول مفتوح كما اليوم.
 //   - البروتوكول مزدوج: JSON {text} للعميل الجديد، ونص خام للعميل الحالي (يرد نصاً خاماً).
-//   - لحظة ضبط السر يحتاج العميل إرسال ?token=؛ وحينها يُحذف الوضع الانتقالي.
+//   - الرمز لا يُقرأ من رابط الاتصال أبداً (نُقل خارج الرابط 2026-12-11 —
+//     الروابط أكثر عرضة للحفظ في السجلات): العميل يرسله داخل حمولة رسالة
+//     الدردشة، فيُفحص في أول إطار قبل أي معالجة. طلبات HTTP العادية
+//     تستخدم ترويسة Authorization.
+//   - لحظة ضبط السر يُرفض كل إطار بلا رمز صحيح (والنص الخام لا يحمل رمزاً
+//     فيُرفض أيضاً)؛ وحينها يُحذف الوضع الانتقالي.
 //
 // النشر (wrangler.toml) — أنشئ الملف بجانب هذا الملف:
 //   name = "rouks-agent"
@@ -56,7 +61,9 @@
 //
 // ما يحتاجه العميل:
 //   - بروتوكول مزدوج: JSON للعميل الجديد، ونص خام للعميل الحالي — بلا تغيير مطلوب اليوم.
-//   - حين يُضبط AGENT_TOKEN: أرسل ?token= مع الاتصال (وإلا 401).
+//   - حين يُضبط AGENT_TOKEN: ضع الرمز في حمولة رسالة الدردشة (لا في الرابط
+//     أبداً) وإلا رُفض الإطار وأُغلق الاتصال. طلبات HTTP: ترويسة
+//     Authorization: Bearer <token> وإلا 401.
 //   - اختياري: عرض رسائل {type:'tool', tool} كـ"جارٍ تنفيذ الأداة…"، وواجهة
 //     ملاحظات بسيطة تستدعي الأداة عبر الدردشة (لا حاجة لواجهة خاصة — الأدوات
 //     تعمل عبر الدردشة نفسها).
@@ -108,6 +115,17 @@ function withTimeout(promise, ms) {
 function safeUserId(value) {
   const s = String(value || 'default-user').trim().slice(0, 64);
   return /^[A-Za-z0-9_-]+$/.test(s) ? s : 'default-user';
+}
+
+// مقارنة رمز بزمن ثابت تقريباً (لا تسرّب موضع أول اختلاف).
+function tokenMatches(given, configured) {
+  if (typeof given !== 'string' || typeof configured !== 'string') return false;
+  if (configured.length === 0 || given.length !== configured.length) return false;
+  let diff = 0;
+  for (let i = 0; i < given.length; i++) {
+    diff |= given.charCodeAt(i) ^ configured.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 // استخراج استدعاء أداة من رد النموذج (JSON وحده أو داخل أسوار markdown).
@@ -446,15 +464,18 @@ export class RouksAgent {
   async fetch(request) {
     const url = new URL(request.url);
     // وضع انتقالي: المصادقة تُفرض فقط إن كان السر مضبوطاً؛ قبله الدخول مفتوح كما اليوم.
+    // الرمز لا يُقرأ من الرابط أبداً: دردشة WebSocket تحمله في حمولة أول إطار،
+    // وطلبات HTTP العادية تحمله في ترويسة Authorization.
     const configuredToken = this.env.AGENT_TOKEN;
-    if (configuredToken) {
-      const token = url.searchParams.get('token');
-      if (!token || token !== configuredToken) {
-        return new Response('Unauthorized', { status: 401 });
-      }
-    }
     this.userId = safeUserId(url.searchParams.get('user'));
     if (request.headers.get('Upgrade') !== 'websocket') {
+      if (configuredToken) {
+        const auth = request.headers.get('Authorization') || '';
+        const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+        if (!tokenMatches(bearer, configuredToken)) {
+          return new Response('Unauthorized', { status: 401 });
+        }
+      }
       return new Response('Rouks Agent is running.', { status: 200 });
     }
 
@@ -463,7 +484,13 @@ export class RouksAgent {
     server.accept();
     this.sessions.add(server);
 
+    // مهلة مصادقة: إن كان السر مضبوطاً ولم يصل أول إطار خلال 15 ثانية، أغلق.
+    // (العميل الشرعي يرسل رسالته فور فتح الاتصال؛ الرد نفسه قد يأخذ 60 ثانية.)
+    const authTimer = configuredToken
+      ? setTimeout(() => { try { server.close(1008, 'unauthorized'); } catch { /* مغلق أصلاً */ } }, 15000)
+      : null;
     server.addEventListener('message', async (event) => {
+      if (authTimer) clearTimeout(authTimer);
       try {
         await this.handleMessage(server, event.data);
       } catch {
@@ -479,9 +506,11 @@ export class RouksAgent {
   }
 
   // legacy=true: العميل القديم (نص خام) — نرد نصاً خاماً حتى يعرضه كما هو.
-  sendError(server, message, legacy = false) {
+  sendError(server, message, legacy = false, code = null) {
     try {
-      server.send(legacy ? message : JSON.stringify({ type: 'error', message }));
+      server.send(legacy ? message : JSON.stringify(
+        code ? { type: 'error', message, code } : { type: 'error', message }
+      ));
       server.close();
     } catch { /* المقبس مغلق أصلاً */ }
   }
@@ -564,18 +593,24 @@ export class RouksAgent {
     let legacy = false;
     let text = '';
     let clientHistory = null;
-    try {
-      const data = JSON.parse(rawStr);
-      if (data && typeof data.text === 'string' && data.text.trim()) {
-        text = data.text.trim();
-        if (Array.isArray(data.history)) clientHistory = data.history;
-      } else {
-        legacy = true;
-        text = rawStr.trim();
-      }
-    } catch {
+    let givenToken = '';
+    let data = null;
+    try { data = JSON.parse(rawStr); } catch { data = null; }
+    if (data && typeof data === 'object' && (data.type === 'chat' || typeof data.text === 'string')) {
+      text = typeof data.text === 'string' ? data.text.trim() : '';
+      if (Array.isArray(data.history)) clientHistory = data.history;
+      if (typeof data.token === 'string') givenToken = data.token;
+    } else {
       legacy = true;
       text = rawStr.trim();
+    }
+    // المصادقة قبل أي معالجة: لا حد معدل ولا سجل ولا نموذج قبل إثبات الرمز.
+    // النص الخام لا يحمل رمزاً، فيُرفض لحظة ضبط السر (نهاية الوضع الانتقالي).
+    // رسالة الرفض عامة ولا تعيد الرمز أبداً.
+    const configuredToken = this.env.AGENT_TOKEN;
+    if (configuredToken && !tokenMatches(givenToken, configuredToken)) {
+      this.sendError(server, 'غير مصرّح بالوصول.', legacy, 'unauthorized');
+      return;
     }
     if (!text) {
       this.sendError(server, 'نص فارغ.', legacy);

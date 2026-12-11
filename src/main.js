@@ -112,7 +112,7 @@ function blobToBase64(blob) {
 const MAX_MESSAGE_LENGTH = 4000
 const MAX_SAVED_MESSAGES = 300
 const MAX_DISPLAYED_MESSAGES = 50
-const WS_TIMEOUT_MS = 70000 // أطول من ميزانية نموذج الوكيل الكلية (60 ثانية)
+const WS_TIMEOUT_MS = 55000 // أطول من ميزانية نموذج الوكيل الكلية (45 ثانية)
 const MAX_HISTORY_SENT = 6 // يساوي MAX_CONTEXT في الوكيل — آخر 6 رسائل كسياق
 
 // الرمز السري: يُقرأ من التخزين المحلي ولا يُشحن داخل الكود،
@@ -217,6 +217,26 @@ mdStyles.textContent = `
   #msg-context-menu .rk-menu-icon svg { width:22px; height:22px; }
   #msg-context-menu button[aria-pressed="true"] { font-weight:bold; }
   #msg-context-menu button[aria-pressed="true"] .rk-menu-icon { color:#f59e0b; }
+  .rk-logo { position:relative; transition:transform .25s ease, background .25s ease, box-shadow .25s ease; }
+  .rk-logo .rk-eye { position:absolute; top:13px; width:5px; height:5px; border-radius:50%; background:#fff; transition:transform .2s ease; }
+  .rk-logo .rk-eye-r { inset-inline-start:13px; } .rk-logo .rk-eye-l { inset-inline-end:13px; }
+  .rk-logo--typing { transform:scale(1.06) rotate(-3deg); box-shadow:0 0 0 4px rgba(37,99,235,.25); }
+  .rk-logo--typing .rk-eye { transform:translateY(2px); }
+  .rk-logo--send { animation:rk-logo-send .45s ease; }
+  .rk-logo--waiting { animation:rk-logo-wait 1.1s ease-in-out infinite; }
+  .rk-logo--done { background:#16a34a !important; transform:scale(1.1); }
+  .rk-logo--card { animation:rk-logo-pop .4s ease; }
+  .rk-logo--menu { transform:rotate(8deg) scale(1.05); }
+  .rk-logo--copy { background:#16a34a !important; animation:rk-logo-pop .4s ease; }
+  .rk-logo--error { background:#dc2626 !important; animation:rk-logo-shake .4s ease; }
+  @keyframes rk-logo-send { 0%{transform:translateY(0)} 40%{transform:translateY(-7px) scale(1.08)} 100%{transform:translateY(0)} }
+  @keyframes rk-logo-wait { 0%,100%{transform:scale(1)} 50%{transform:scale(1.09); box-shadow:0 0 0 6px rgba(37,99,235,.22)} }
+  @keyframes rk-logo-pop { 0%{transform:scale(1)} 50%{transform:scale(1.16)} 100%{transform:scale(1)} }
+  @keyframes rk-logo-shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  .rk-header-menu { position:absolute; top:calc(100% + 8px); inset-inline-end:0; min-width:190px; background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:16px; box-shadow:0 14px 36px rgba(0,0,0,.22); padding:6px; display:none; flex-direction:column; z-index:30; }
+  .rk-header-menu.open { display:flex; animation:rk-logo-pop .22s ease; }
+  .rk-header-menu button { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:10px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; border-radius:12px; cursor:pointer; text-align:start; }
+  .rk-header-menu button:active { background:var(--rk-soft-bg); }
   #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:var(--rk-toast-bg); color:var(--rk-toast-text); padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
   /* تصميم البطاقات العصرية المعتمد (M14) */
   .rk-status-dot { width:8px; height:8px; border-radius:50%; background:#22c55e; display:inline-block; animation: rk-dot-pulse 1.6s infinite; }
@@ -240,7 +260,7 @@ mdStyles.textContent = `
     .rk-chip, .rk-card { transition: none; }
     .rouks-press, .rouks-sheet-btn, .rouks-progress-bar { transition: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
-    .rouks-typing-dots::after, .rouks-rec-dot { animation: none; }
+    .rouks-typing-dots::after, .rouks-rec-dot, .rk-logo { animation: none !important; }
   }
 `
 document.head.appendChild(mdStyles)
@@ -891,16 +911,19 @@ async function renderChat() {
     <div style="${style.container}">
       <header style="${style.header}">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div style="width:46px;height:46px;background:#2563eb;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;flex:none;">R</div>
+          <div id="rk-logo" class="rk-logo" role="img" aria-label="شعار Rouks" style="width:46px;height:46px;background:#2563eb;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;flex:none;"><span class="rk-eye rk-eye-r"></span><span class="rk-eye rk-eye-l"></span>R</div>
           <div>
             <h1 style="margin:0;font-size:18px;">Rouks AI</h1>
             <div style="font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px;"><span class="rk-status-dot" aria-hidden="true"></span>متصل، جاهز لخدمتك</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button id="theme-btn" type="button" title="التبديل إلى الأبيض" aria-label="التبديل إلى الأبيض" style="${style.settingsBtn}">☀️</button>
-          <button id="settings-btn" type="button" title="الإعدادات" style="${style.settingsBtn}">⚙️</button>
-          <button id="logout-btn" style="${style.logoutBtn}">خروج</button>
+        <div style="position:relative;">
+          <button id="header-menu-btn" type="button" title="القائمة" aria-label="فتح القائمة" aria-haspopup="menu" aria-expanded="false" style="${style.settingsBtn}">☰</button>
+          <div id="header-menu" class="rk-header-menu" role="menu">
+            <button id="theme-btn" type="button" role="menuitem" title="التبديل إلى الأبيض" aria-label="التبديل إلى الأبيض">☀️<span>الثيم</span></button>
+            <button id="settings-btn" type="button" role="menuitem" title="الإعدادات">⚙️<span>الإعدادات</span></button>
+            <button id="logout-btn" type="button" role="menuitem">🚪<span>خروج</span></button>
+          </div>
         </div>
       </header>
       <div id="qr-panel" style="display:none;background:var(--rk-panel-bg);border-bottom:1px solid var(--rk-border);padding:14px;text-align:center;direction:rtl;">
@@ -1044,6 +1067,34 @@ async function renderChat() {
   const sendBtn = document.getElementById('send-btn')
   const chatBox = document.getElementById('chat-box')
   const logoutBtn = document.getElementById('logout-btn')
+  // شعار تفاعلي: حالة بصرية لكل فعل على الشاشة.
+  const rkLogo = document.getElementById('rk-logo')
+  let rkLogoTimer = null
+  const setLogoState = (state, holdMs = 900) => {
+    if (!rkLogo) return
+    rkLogo.className = 'rk-logo' + (state ? ' rk-logo--' + state : '')
+    clearTimeout(rkLogoTimer)
+    if (state && state !== 'waiting' && holdMs > 0) {
+      rkLogoTimer = setTimeout(() => { rkLogo.className = 'rk-logo' }, holdMs)
+    }
+  }
+  const headerMenuBtn = document.getElementById('header-menu-btn')
+  const headerMenu = document.getElementById('header-menu')
+  const closeHeaderMenu = () => {
+    headerMenu.classList.remove('open')
+    headerMenuBtn.setAttribute('aria-expanded', 'false')
+  }
+  headerMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const open = headerMenu.classList.toggle('open')
+    headerMenuBtn.setAttribute('aria-expanded', String(open))
+    setLogoState(open ? 'menu' : '', 700)
+  })
+  headerMenu.addEventListener('click', () => closeHeaderMenu())
+  document.addEventListener('click', (e) => {
+    if (!headerMenu.contains(e.target) && e.target !== headerMenuBtn) closeHeaderMenu()
+  })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHeaderMenu() })
 
   let isBusy = false
 
@@ -1063,6 +1114,7 @@ async function renderChat() {
   const copyToast = document.getElementById('copy-toast')
   let copyToastTimer = null
   const showCopyToast = (msg) => {
+    if (msg.includes('نُسخ')) setLogoState('copy', 900)
     copyToast.textContent = msg
     copyToast.style.display = 'block'
     clearTimeout(copyToastTimer)
@@ -2207,12 +2259,14 @@ async function renderChat() {
     if (!text) return
 
     setBusy(true)
+    setLogoState('send', 500)
     try {
       stickToBottom = true
       addMessageUI('user', text, Date.now())
       scrollToBottom()
       lastUserText = text
-      try { await saveMessage('user', text) } catch (e) { console.warn('تعذر حفظ الرسالة محلياً:', e) }
+      // الحفظ المحلي بالتوازي: لا يؤخر إرسال الرسالة للوكيل.
+      saveMessage('user', text).catch(e => console.warn('تعذر حفظ الرسالة محلياً:', e))
       if (!fromRegenerate) input.value = ''
 
       // رسم الصور (موجة ج): «ارسم ...» يولّد صورة Flux عبر واجهة الوسائط.
@@ -2231,11 +2285,13 @@ async function renderChat() {
           ? 'جارٍ البحث في المصادر...'
           : 'جاري التفكير في السحابة...')
       let reply
+      setLogoState('waiting', 0)
       try {
         reply = await askAgent(text, typing)
       } finally {
         typing.remove()
       }
+      setLogoState('done', 1100)
 
       if (!reply) {
         addMessageUI('assistant', '❌ وصل رد فارغ من الوكيل.', Date.now())
@@ -2245,12 +2301,13 @@ async function renderChat() {
       lastAssistantText = reply
       chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply })
       chatHistory = chatHistory.slice(-12) // سقف ذاكرة (F-22) — يُرسل آخر 6 فقط أصلاً
-      try { await saveMessage('assistant', reply) } catch (e) { console.warn('تعذر حفظ الرد محلياً:', e) }
+      saveMessage('assistant', reply).catch(e => console.warn('تعذر حفظ الرد محلياً:', e))
       if (speakToggle.checked) {
         try { await speakText(reply) }
         catch (err) { addMessageUI('assistant', `❌ تعذر نطق الرد: ${err.message}`, Date.now()) }
       }
     } catch (err) {
+      setLogoState('error', 1200)
       addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())
     } finally {
       setBusy(false)
@@ -2284,7 +2341,7 @@ async function renderChat() {
         if (settled) return
         settled = true
         try { ws.close() } catch { /* تجاهل */ }
-        reject(new Error('انتهت المهلة دون رد من الوكيل (70 ثانية).'))
+        reject(new Error('انتهت المهلة دون رد من الوكيل (55 ثانية).'))
       }, WS_TIMEOUT_MS)
 
       const cleanup = () => clearTimeout(timer)
@@ -2309,6 +2366,11 @@ async function renderChat() {
         try { data = JSON.parse(event.data) } catch { data = { type: 'reply', text: String(event.data) } }
         if (data.type === 'reply') {
           chunks.push(data.text || '')
+        } else if (data.type === 'status') {
+          if (typingEl) {
+            const span = typingEl.querySelector('span')
+            if (span) span.textContent = 'وصلت رسالتك، جارٍ التفكير...'
+          }
         } else if (data.type === 'tool') {
           // إشعار اختياري من الوكيل أثناء تنفيذ أداة — نعرضه في مؤشر الكتابة.
           if (typingEl) {
@@ -2345,8 +2407,9 @@ async function renderChat() {
   sendBtn.addEventListener('click', sendMessage)
   // رقائق وبطاقات التصميم المعتمد: ترسل سؤالها فعلياً عبر sendMessage.
   document.querySelectorAll('#rk-actions [data-q], #rk-cards [data-q]').forEach((el) => {
-    el.addEventListener('click', () => { if (!isBusy) sendMessage(el.dataset.q) })
+    el.addEventListener('click', () => { setLogoState('card', 500); if (!isBusy) sendMessage(el.dataset.q) })
   })
+  input.addEventListener('input', () => { if (!isBusy) setLogoState(input.value ? 'typing' : '', 1200) })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage() }
   })

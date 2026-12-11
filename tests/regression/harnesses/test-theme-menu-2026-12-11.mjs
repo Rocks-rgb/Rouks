@@ -153,5 +153,22 @@ check('حركة دخول فقاعات مع احترام تقليل الحركة'
   mainSrc.includes('rk-bubble-in')
   && mainSrc.includes('.rouks-bubble, .rk-status-dot { animation: none; }'));
 
+console.log('== قائمة علوية واحدة + شعار تفاعلي + سرعة ==');
+check('زر قائمة واحد يجمع الثيم والإعدادات والخروج',
+  mainSrc.includes('id="header-menu-btn"') && mainSrc.includes('id="header-menu"')
+  && mainSrc.includes('id="theme-btn"') && mainSrc.includes('id="settings-btn"')
+  && mainSrc.includes('id="logout-btn"')
+  && mainSrc.includes('aria-haspopup="menu"'));
+check('شعار تفاعلي بحالات الأفعال كلها',
+  mainSrc.includes('id="rk-logo"')
+  && ['typing','send','waiting','done','card','menu','copy','error']
+    .every(st => mainSrc.includes(`setLogoState('${st}'`) || mainSrc.includes(`rk-logo--${st}`)));
+check('إشارة وصول فورية وحفظ محلي متوازٍ لا يؤخر الإرسال',
+  mainSrc.includes("data.type === 'status'")
+  && mainSrc.includes("saveMessage('user', text).catch")
+  && !mainSrc.includes("await saveMessage('user'"));
+check('مهلة عميل 55ث مرآة لميزانية عامل 45ث',
+  mainSrc.includes('const WS_TIMEOUT_MS = 55000'));
+
 console.log(`theme-menu: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

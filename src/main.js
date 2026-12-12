@@ -83,14 +83,21 @@ const httpBase = 'https://rouks-agent.am1558272.workers.dev'
 async function apiFetch(path, { method = 'GET', body } = {}) {
   const token = getAgentToken()
   if (!token) throw new Error('أدخل رمز الوكيل من الإعدادات (⚙️) أولاً.')
-  const res = await fetch(httpBase + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  let res
+  try {
+    res = await fetch(httpBase + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    // فشل شبكة/حجب متصفح — رسالة عربية
+    // صادقة بدل الخام، وبلا ادعاء نجاح (fail closed).
+    throw new Error('تعذر الاتصال بالخادم — تحقق من الإنترنت ثم أعد المحاولة.')
+  }
   let data = null
   try { data = await res.json() } catch { /* رد غير JSON */ }
   if (!res.ok) {

@@ -66,6 +66,12 @@ if (sha(readFileSync(join(stage, 'rouks-worker-v2.js'))) !== sha(workerBytes)
   process.exit(2);
 }
 
+// stage _headers (CSP المشحون) بجانب النسخة المجهزة لفحص csp-fetch.
+for (const c of ['../../publish/public/_headers', '../../public/_headers']) {
+  const hp = resolve(here, c);
+  if (existsSync(hp)) { copyFileSync(hp, join(stage, '_headers')); break; }
+}
+
 const SUITES = [
   { id: 'core', label: 'core-fw (F/W)', file: join(here, 'test-core-fw.mjs'), staged: false },
   { id: 'a', label: 'wave-a', file: join(harnessDir, 'test-wave-a-2026-12-11.mjs'), staged: true },
@@ -79,6 +85,7 @@ const SUITES = [
   { id: 'pin', label: 'pin-session', file: join(harnessDir, 'test-pin-session-2026-12-13.mjs'), staged: true },
   { id: 'icon', label: 'app-icon', file: join(harnessDir, 'test-icon-2026-12-13.mjs'), staged: true },
   { id: 'layout', label: 'welcome-layout', file: join(harnessDir, 'test-welcome-layout-2026-12-13.mjs'), staged: true },
+  { id: 'csp', label: 'csp-fetch', file: join(harnessDir, 'test-csp-fetch-2026-12-13.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

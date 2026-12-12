@@ -71,10 +71,10 @@ check('حالة التقييم تنعكس pressed',
   logic.msgMenuItems({ rating: 'like' })[3].pressed === true
   && logic.msgMenuItems({ rating: 'like' })[4].pressed === false
   && logic.msgMenuItems({ rating: 'dislike' })[4].pressed === true);
-check('بطاقة قائمة مدوّرة بفواصل وأيقونات',
+check('بطاقة قائمة معاصرة مدوّرة بأيقونات برقائق',
   mainSrc.includes('#msg-context-menu {')
-  && mainSrc.includes('border-radius:22px')
-  && mainSrc.includes('border-bottom:1px solid var(--rk-menu-sep)')
+  && mainSrc.includes('border-radius:24px')
+  && mainSrc.includes('#msg-context-menu .rk-menu-icon { width:36px; height:36px; border-radius:12px;')
   && mainSrc.includes('rk-menu-icon')
   && mainSrc.includes('id="msg-menu-scrim"'));
 check('كل خيار موصول بمعالج فعلي',
@@ -138,12 +138,11 @@ check('إيماءات القائمة على كل الفقاعات بما فيه�
   && mainSrc.includes("attachCopyGestures(welcome, welcomeText, 'assistant')"));
 
 console.log('== تصميم البطاقات العصرية المعتمد M14 ==');
-check('رقائق وبطاقات ترحيب موصولة بالإرسال الفعلي',
-  mainSrc.includes('id="rk-actions"') && mainSrc.includes('id="rk-cards"')
-  && mainSrc.includes("sendMessage(el.dataset.q)")
-  && (mainSrc.match(/data-q=/g) || []).length >= 9);
-check('أفاتار مربع أزرق ونقطة حالة نابضة',
-  mainSrc.includes('background:#2563eb;border-radius:16px')
+check('رقائق وبطاقات الترحيب محذوفة نهائياً (أمر أحمد 2026-12-13)',
+  !mainSrc.includes('rk-actions') && !mainSrc.includes('rk-cards')
+  && !mainSrc.includes('rk-chip') && !mainSrc.includes('data-q'));
+check('أفاتار أيقونة المقنّع ونقطة حالة نابضة',
+  mainSrc.includes('<img src="/icon.svg"')
   && mainSrc.includes('rk-status-dot') && mainSrc.includes('متصل، جاهز لخدمتك'));
 check('أيقونات SVG عصرية: عقد مشاركة ومقص تحديد',
   mainSrc.includes('<circle cx="18" cy="5" r="3"/>')
@@ -161,7 +160,7 @@ check('زر قائمة واحد يجمع الثيم والإعدادات وال�
   && mainSrc.includes('aria-haspopup="menu"'));
 check('شعار تفاعلي بحالات الأفعال كلها',
   mainSrc.includes('id="rk-logo"')
-  && ['typing','send','waiting','done','card','menu','copy','error']
+  && ['typing','send','waiting','done','menu','copy','error']
     .every(st => mainSrc.includes(`setLogoState('${st}'`) || mainSrc.includes(`rk-logo--${st}`)));
 check('إشارة وصول فورية وحفظ محلي متوازٍ لا يؤخر الإرسال',
   mainSrc.includes("data.type === 'status'")

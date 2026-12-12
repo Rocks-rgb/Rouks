@@ -4,8 +4,8 @@
   "description": "مساعدك الشخصي الذكي",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f3f4f6",
-  "theme_color": "#2563eb",
+  "background_color": "#0a1626",
+  "theme_color": "#0a1626",
   "orientation": "portrait",
   "icons": [
     {

@@ -77,6 +77,8 @@ const SUITES = [
   { id: 'supplied', label: 'supplied-copy', file: join(harnessDir, 'test-supplied-copy-2026-12-11.mjs'), staged: true },
   { id: 'typo', label: 'typo-dialect', file: join(harnessDir, 'test-typo-dialect-2026-12-11.mjs'), staged: true },
   { id: 'pin', label: 'pin-session', file: join(harnessDir, 'test-pin-session-2026-12-13.mjs'), staged: true },
+  { id: 'icon', label: 'app-icon', file: join(harnessDir, 'test-icon-2026-12-13.mjs'), staged: true },
+  { id: 'layout', label: 'welcome-layout', file: join(harnessDir, 'test-welcome-layout-2026-12-13.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');
@@ -118,6 +120,7 @@ for (const suite of selected) {
       ...process.env,
       ROUKS_WORKER_PATH: workerPath,
       ROUKS_MAIN_PATH: mainPath,
+      ROUKS_PUBLIC_DIR: process.env.ROUKS_PUBLIC_DIR || join(dirname(mainPath), '../public'),
     },
   });
   const out = `${proc.stdout || ''}${proc.stderr || ''}`;

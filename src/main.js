@@ -226,7 +226,6 @@ mdStyles.textContent = `
     --rk-menu-bg:#2c2c2e; --rk-menu-text:#f5f5f7; --rk-menu-sep:rgba(255,255,255,.14);
     --rk-code-inline-bg:#2c2c2e; --rk-code-inline-text:#c7d2fe;
     --rk-toast-bg:#f5f5f7; --rk-toast-text:#111113; --rk-media-btn-bg:#2c2c2e; --rk-media-btn-text:#93c5fd;
-    --rk-card-bg:#1c1c1e; --rk-chip-bg:#1c1c1e; --rk-chip-text:#93c5fd;
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -240,7 +239,6 @@ mdStyles.textContent = `
     --rk-menu-bg:#ffffff; --rk-menu-text:#0f172a; --rk-menu-sep:#e5eaf2;
     --rk-code-inline-bg:#e0e7ff; --rk-code-inline-text:#3730a3;
     --rk-toast-bg:#111827; --rk-toast-text:#ffffff; --rk-media-btn-bg:#e0e7ff; --rk-media-btn-text:#1d4ed8;
-    --rk-card-bg:#ffffff; --rk-chip-bg:#ffffff; --rk-chip-text:#1d4ed8;
     color-scheme: light;
   }
   html, body { background: var(--rk-bg); }
@@ -269,57 +267,52 @@ mdStyles.textContent = `
   .rouks-progress-bar { height:100%; width:0; background:linear-gradient(90deg,#2563eb,#7c3aed); border-radius:999px; transition: width .2s ease; }
   .rouks-bubble { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; cursor: text; }
   #msg-menu-scrim { position:fixed; inset:0; z-index:39; display:none; background:rgba(0,0,0,.45); }
-  #msg-context-menu { position:fixed; z-index:40; display:none; background:var(--rk-menu-bg); color:var(--rk-menu-text); border-radius:22px; box-shadow:0 16px 40px rgba(0,0,0,.45); padding:4px 0; width:min(320px,86vw); direction:rtl; font-family:system-ui,sans-serif; overflow:hidden; }
-  #msg-context-menu button { display:flex; align-items:center; gap:14px; width:100%; min-height:54px; padding:12px 18px; background:transparent; border:none; border-bottom:1px solid var(--rk-menu-sep); color:inherit; font-size:16px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; box-sizing:border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #msg-context-menu { position:fixed; z-index:40; display:none; background:var(--rk-menu-bg); color:var(--rk-menu-text); border:1px solid var(--rk-border); border-radius:24px; box-shadow:0 24px 56px rgba(2,12,27,.5); padding:6px; backdrop-filter:blur(14px); width:min(320px,86vw); direction:rtl; font-family:system-ui,sans-serif; overflow:hidden; }
+  #msg-context-menu button { display:flex; align-items:center; gap:12px; width:100%; min-height:54px; padding:10px 12px; background:transparent; border:none; border-radius:16px; color:inherit; font-size:16px; text-align:right; cursor:pointer; font-family:system-ui,sans-serif; box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
+  #msg-context-menu button:hover { background:rgba(56,189,248,.14); }
   #msg-context-menu button:last-child { border-bottom:none; }
-  #msg-context-menu button:active { background:rgba(127,127,127,.18); }
+  #msg-context-menu button:active { background:rgba(56,189,248,.22); transform:scale(.985); }
   #msg-context-menu button:focus-visible { outline:3px solid #93c5fd; outline-offset:-3px; }
-  #msg-context-menu .rk-menu-icon { width:24px; height:24px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+  #msg-context-menu .rk-menu-icon { width:36px; height:36px; border-radius:12px; background:rgba(56,189,248,.14); flex-shrink:0; display:flex; align-items:center; justify-content:center; }
   #msg-context-menu .rk-menu-icon svg { width:22px; height:22px; }
   #msg-context-menu button[aria-pressed="true"] { font-weight:bold; }
   #msg-context-menu button[aria-pressed="true"] .rk-menu-icon { color:#f59e0b; }
-  .rk-logo { position:relative; transition:transform .25s ease, background .25s ease, box-shadow .25s ease; }
-  .rk-logo .rk-eye { position:absolute; top:13px; width:5px; height:5px; border-radius:50%; background:#fff; transition:transform .2s ease; }
-  .rk-logo .rk-eye-r { inset-inline-start:13px; } .rk-logo .rk-eye-l { inset-inline-end:13px; }
+  .rk-logo { position:relative; overflow:hidden; transition:transform .25s ease, box-shadow .25s ease; }
+  .rk-logo img { width:100%; height:100%; display:block; object-fit:cover; }
   .rk-logo--typing { transform:scale(1.06) rotate(-3deg); box-shadow:0 0 0 4px rgba(37,99,235,.25); }
-  .rk-logo--typing .rk-eye { transform:translateY(2px); }
   .rk-logo--send { animation:rk-logo-send .45s ease; }
   .rk-logo--waiting { animation:rk-logo-wait 1.1s ease-in-out infinite; }
-  .rk-logo--done { background:#16a34a !important; transform:scale(1.1); }
-  .rk-logo--card { animation:rk-logo-pop .4s ease; }
+  .rk-logo--done { box-shadow:0 0 0 3px #16a34a; transform:scale(1.1); }
   .rk-logo--menu { transform:rotate(8deg) scale(1.05); }
-  .rk-logo--copy { background:#16a34a !important; animation:rk-logo-pop .4s ease; }
-  .rk-logo--error { background:#dc2626 !important; animation:rk-logo-shake .4s ease; }
+  .rk-logo--copy { box-shadow:0 0 0 3px #16a34a; animation:rk-logo-pop .4s ease; }
+  .rk-logo--error { box-shadow:0 0 0 3px #dc2626; animation:rk-logo-shake .4s ease; }
   @keyframes rk-logo-send { 0%{transform:translateY(0)} 40%{transform:translateY(-7px) scale(1.08)} 100%{transform:translateY(0)} }
   @keyframes rk-logo-wait { 0%,100%{transform:scale(1)} 50%{transform:scale(1.09); box-shadow:0 0 0 6px rgba(37,99,235,.22)} }
   @keyframes rk-logo-pop { 0%{transform:scale(1)} 50%{transform:scale(1.16)} 100%{transform:scale(1)} }
   @keyframes rk-logo-shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
-  .rk-header-menu { position:absolute; top:calc(100% + 8px); inset-inline-end:0; min-width:190px; background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:16px; box-shadow:0 14px 36px rgba(0,0,0,.22); padding:6px; display:none; flex-direction:column; z-index:30; }
+  .rk-header-menu { position:absolute; top:calc(100% + 10px); inset-inline-end:0; min-width:214px; background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:20px; box-shadow:0 24px 56px rgba(2,12,27,.38); padding:8px; display:none; flex-direction:column; gap:2px; z-index:30; backdrop-filter:blur(14px); }
   .rk-header-menu.open { display:flex; animation:rk-logo-pop .22s ease; }
-  .rk-header-menu button { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:10px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; border-radius:12px; cursor:pointer; text-align:start; }
-  .rk-header-menu button:active { background:var(--rk-soft-bg); }
+  .rk-header-menu button { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:9px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; font-weight:600; font-family:system-ui,sans-serif; border-radius:14px; cursor:pointer; text-align:start; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
+  .rk-header-menu button:hover { background:rgba(56,189,248,.14); }
+  .rk-header-menu button:focus-visible, .rk-icon-btn:focus-visible { outline:3px solid rgba(56,189,248,.65); outline-offset:2px; }
+  .rk-hmenu-icon { width:34px; height:34px; border-radius:11px; background:rgba(56,189,248,.14); color:#0284c7; display:flex; align-items:center; justify-content:center; flex:none; }
+  .rk-hmenu-icon svg { width:19px; height:19px; }
+  .rk-icon-btn { width:48px; height:48px; border-radius:16px; border:1px solid var(--rk-border); background:var(--rk-media-btn-bg); color:var(--rk-media-btn-text); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; box-shadow:0 8px 20px rgba(2,12,27,.22); -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }
+  .rk-icon-btn svg { width:22px; height:22px; }
+  .rk-icon-btn:hover { transform:translateY(-1px); box-shadow:0 12px 26px rgba(2,12,27,.3); }
+  .rk-icon-btn:active { transform:scale(.94); }
+  .rk-header-menu button:active { background:rgba(56,189,248,.22); transform:scale(.985); }
   #copy-toast { position:fixed; bottom:92px; left:50%; transform:translateX(-50%); z-index:45; display:none; background:var(--rk-toast-bg); color:var(--rk-toast-text); padding:10px 18px; border-radius:999px; font-size:14px; font-family:system-ui,sans-serif; direction:rtl; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
   /* تصميم البطاقات العصرية المعتمد (M14) */
   .rk-status-dot { width:8px; height:8px; border-radius:50%; background:#22c55e; display:inline-block; animation: rk-dot-pulse 1.6s infinite; }
   @keyframes rk-dot-pulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.5); opacity:.5; } }
   .rouks-bubble { animation: rk-bubble-in .35s cubic-bezier(.2,1.4,.4,1); }
   @keyframes rk-bubble-in { from { opacity:0; transform:translateY(14px) scale(.96); } to { opacity:1; transform:none; } }
-  .rk-actions { display:flex; gap:10px; overflow-x:auto; padding:2px 2px 6px; scrollbar-width:none; }
-  .rk-chip { flex:none; border:none; cursor:pointer; padding:10px 16px; min-height:44px; font-size:14px; font-weight:600; font-family:system-ui,sans-serif; background:var(--rk-chip-bg); color:var(--rk-chip-text); border-radius:12px; box-shadow:0 3px 10px rgba(15,23,42,.08); transition:transform .15s; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
-  .rk-chip:active { transform:scale(.93); }
-  .rk-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
-  .rk-card { border:none; cursor:pointer; text-align:right; padding:16px; font-family:system-ui,sans-serif; background:var(--rk-card-bg); color:var(--rk-text); border-radius:18px; box-shadow:0 6px 18px rgba(15,23,42,.08); border-top:4px solid #2563eb; transition:transform .2s, box-shadow .2s; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
-  .rk-card:nth-child(2) { border-top-color:#059669; } .rk-card:nth-child(3) { border-top-color:#d97706; } .rk-card:nth-child(4) { border-top-color:#db2777; }
-  .rk-card:hover { transform:translateY(-4px); box-shadow:0 14px 30px rgba(15,23,42,.14); }
-  .rk-card:active { transform:scale(.96); }
-  .rk-card .rk-card-ic { font-size:26px; display:block; margin-bottom:8px; }
-  .rk-card b { display:block; font-size:15px; margin-bottom:4px; }
-  .rk-card span { font-size:12.5px; opacity:.8; line-height:1.5; }
   #msg-context-menu .rk-menu-icon { color:#2563eb; }
   @media (prefers-reduced-motion: reduce) {
     .rouks-bubble, .rk-status-dot { animation: none; }
-    .rk-chip, .rk-card { transition: none; }
-    .rouks-press, .rouks-sheet-btn, .rouks-progress-bar { transition: none; }
+    .rouks-press, .rouks-sheet-btn, .rouks-progress-bar, .rk-icon-btn, .rk-header-menu button, #msg-context-menu button { transition: none; }
+    .rk-icon-btn:hover, .rk-icon-btn:active, .rk-header-menu button:active, #msg-context-menu button:active { transform: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
     .rouks-typing-dots::after, .rouks-rec-dot, .rk-logo { animation: none !important; }
   }
@@ -327,7 +320,7 @@ mdStyles.textContent = `
 document.head.appendChild(mdStyles)
 
 const style = {
-  container: 'min-height:100vh;display:flex;flex-direction:column;background:var(--rk-bg);color:var(--rk-text);font-family:system-ui,sans-serif;direction:rtl;margin:0;',
+  container: 'min-height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--rk-bg);color:var(--rk-text);font-family:system-ui,sans-serif;direction:rtl;margin:0;',
   header: 'background:var(--rk-header-bg);color:var(--rk-header-text);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--rk-header-border);position:fixed;top:0;left:0;right:0;z-index:10;',
   chatBox: 'flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;padding-top:84px;padding-bottom:96px;background:var(--rk-chat-bg);',
   userBubble: 'background:var(--rk-user-bubble-bg);color:var(--rk-user-bubble-text);padding:13px 16px;border-radius:20px 20px 4px 20px;max-width:85%;align-self:flex-end;box-shadow:0 4px 12px rgba(37,99,235,.25);white-space:pre-wrap;overflow-wrap:anywhere;',
@@ -395,7 +388,8 @@ function applyTheme(theme) {
   if (meta) meta.setAttribute('content', t === 'dark' ? '#000000' : '#ffffff')
   const btn = document.getElementById('theme-btn')
   if (btn) {
-    btn.textContent = t === 'dark' ? '☀️' : '🌙'
+    const themeIcon = document.getElementById('theme-icon')
+    if (themeIcon) themeIcon.innerHTML = t === 'dark' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg>'
     btn.title = t === 'dark' ? 'التبديل إلى الأبيض' : 'التبديل إلى الأسود'
     btn.setAttribute('aria-label', btn.title)
   }
@@ -977,18 +971,18 @@ async function renderChat() {
     <div style="${style.container}">
       <header style="${style.header}">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div id="rk-logo" class="rk-logo" role="img" aria-label="شعار Rouks" style="width:46px;height:46px;background:#2563eb;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;flex:none;"><span class="rk-eye rk-eye-r"></span><span class="rk-eye rk-eye-l"></span>R</div>
+          <div id="rk-logo" class="rk-logo" role="img" aria-label="شعار Rouks" style="width:46px;height:46px;background:#0a1626;border-radius:16px;flex:none;"><img src="/icon.svg" alt="" aria-hidden="true"></div>
           <div>
             <h1 style="margin:0;font-size:18px;">Rouks AI</h1>
             <div style="font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px;"><span class="rk-status-dot" aria-hidden="true"></span>متصل، جاهز لخدمتك</div>
           </div>
         </div>
         <div style="position:relative;">
-          <button id="header-menu-btn" type="button" title="القائمة" aria-label="فتح القائمة" aria-haspopup="menu" aria-expanded="false" style="${style.settingsBtn}">☰</button>
+          <button id="header-menu-btn" type="button" title="القائمة" aria-label="فتح القائمة" aria-haspopup="menu" aria-expanded="false" class="rk-icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h10"/><path d="M4 17h16"/></svg></button>
           <div id="header-menu" class="rk-header-menu" role="menu">
-            <button id="theme-btn" type="button" role="menuitem" title="التبديل إلى الأبيض" aria-label="التبديل إلى الأبيض">☀️<span>الثيم</span></button>
-            <button id="settings-btn" type="button" role="menuitem" title="الإعدادات">⚙️<span>الإعدادات</span></button>
-            <button id="logout-btn" type="button" role="menuitem">🚪<span>خروج</span></button>
+            <button id="theme-btn" type="button" role="menuitem" title="التبديل إلى الأبيض" aria-label="التبديل إلى الأبيض"><span class="rk-hmenu-icon" id="theme-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span>الثيم</span></button>
+            <button id="settings-btn" type="button" role="menuitem" title="الإعدادات"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span><span>الإعدادات</span></button>
+            <button id="logout-btn" type="button" role="menuitem"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span>خروج</span></button>
           </div>
         </div>
       </header>
@@ -1005,22 +999,9 @@ async function renderChat() {
       </div>
       <main id="chat-box" style="${style.chatBox}">
         <div id="welcome-bubble" class="rouks-bubble" style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 📎 يجمع الوسائط: صورة، فيديو (فهم إطارات فقط)، تسجيل صوتي، توليد صورة، نطق، وQR محلي.</div>
-        <div class="rk-actions" id="rk-actions">
-          <button type="button" class="rk-chip" data-q="ما طقس الخرطوم اليوم؟">🌤 الطقس</button>
-          <button type="button" class="rk-chip" data-q="اكتب لي قصة قصيرة">✍️ قصة</button>
-          <button type="button" class="rk-chip" data-q="حلّل هذا الكود">💻 تحليل كود</button>
-          <button type="button" class="rk-chip" data-q="ذكّرني غداً صباحاً">⏰ تذكير</button>
-          <button type="button" class="rk-chip" data-q="ترجم هذه الجملة">🌍 ترجمة</button>
-        </div>
-        <div class="rk-cards" id="rk-cards">
-          <button type="button" class="rk-card" data-q="علّمني شيئاً جديداً اليوم"><span class="rk-card-ic">🎓</span><b>تعلّم</b><span>درس قصير كل يوم</span></button>
-          <button type="button" class="rk-card" data-q="لنلعب لعبة سريعة"><span class="rk-card-ic">🎮</span><b>العب</b><span>تحدي ذكاء من دقيقة</span></button>
-          <button type="button" class="rk-card" data-q="ما خطتي اليوم؟"><span class="rk-card-ic">🗂</span><b>خطتي</b><span>مهامك ومواعيدك</span></button>
-          <button type="button" class="rk-card" data-q="اصنع لي صورة"><span class="rk-card-ic">🎨</span><b>اصنع</b><span>صور وفيديو ونصوص</span></button>
-        </div>
       </main>
       <div style="${style.inputArea}">
-        <button id="media-btn" type="button" class="rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog" style="background:var(--rk-media-btn-bg);color:var(--rk-media-btn-text);border:1px solid var(--rk-border);border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;flex-shrink:0;">📎</button>
+        <button id="media-btn" type="button" class="rk-icon-btn rouks-touch rouks-press" title="الوسائط: صورة، فيديو، صوت" aria-label="فتح قائمة الوسائط" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 12.5-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8L13 5a3.7 3.7 0 0 1 5.2 5.2l-8.2 8.2a1.85 1.85 0 0 1-2.6-2.6L14 9.2"/></svg></button>
         <input id="image-gallery-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">
         <input id="image-camera-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">
         <input id="video-file" type="file" accept="video/*" style="display:none;">
@@ -2471,10 +2452,6 @@ async function renderChat() {
   }
 
   sendBtn.addEventListener('click', sendMessage)
-  // رقائق وبطاقات التصميم المعتمد: ترسل سؤالها فعلياً عبر sendMessage.
-  document.querySelectorAll('#rk-actions [data-q], #rk-cards [data-q]').forEach((el) => {
-    el.addEventListener('click', () => { setLogoState('card', 500); if (!isBusy) sendMessage(el.dataset.q) })
-  })
   input.addEventListener('input', () => { if (!isBusy) setLogoState(input.value ? 'typing' : '', 1200) })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage() }

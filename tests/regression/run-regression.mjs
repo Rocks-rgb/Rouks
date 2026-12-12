@@ -75,6 +75,8 @@ const SUITES = [
   { id: 'qr', label: 'qr', file: join(harnessDir, 'test-qr-2026-12-11.mjs'), staged: true },
   { id: 'theme', label: 'theme-menu', file: join(harnessDir, 'test-theme-menu-2026-12-11.mjs'), staged: true },
   { id: 'supplied', label: 'supplied-copy', file: join(harnessDir, 'test-supplied-copy-2026-12-11.mjs'), staged: true },
+  { id: 'typo', label: 'typo-dialect', file: join(harnessDir, 'test-typo-dialect-2026-12-11.mjs'), staged: true },
+  { id: 'pin', label: 'pin-session', file: join(harnessDir, 'test-pin-session-2026-12-13.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

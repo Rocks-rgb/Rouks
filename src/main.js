@@ -152,6 +152,67 @@ function buildWsUrl() {
 
 let isAppUnlocked = false
 
+// PIN-SESSION-START
+// جلسة فتح PIN حتى إغلاق التبويب فقط (اختيار أحمد 2026-12-13):
+// sessionStorage ينجو من إعادة التحميل ويموت بإغلاق التبويب/التطبيق،
+// بخلاف localStorage. القيمة لا تحمل PIN ولا أي سر — طابع وقت وبصمة
+// سلامة شكل مربوطة بتجزئة PIN الحالية، فتغيير التجزئة أو أي قيمة
+// فاسدة/مزورة الشكل لا تفتح (fail closed) وتُمسح. تنبيه صادق: PIN
+// قفل واجهة فقط؛ من يملك الجهاز ولوحة المطور يستطيع تجاوزه أصلاً،
+// والحماية الحقيقية للخادم هي رمز الوكيل.
+const PIN_SESSION_KEY = 'rouks_pin_session'
+function pinSessionChecksum(unlockedAt, pinHash) {
+  const s = `rouks-pin-session-v1|${unlockedAt}|${pinHash}`
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+function makePinSessionValue(unlockedAt, pinHash) {
+  return `v1.${unlockedAt.toString(36)}.${pinSessionChecksum(unlockedAt, pinHash)}`
+}
+function isValidPinSessionValue(value, pinHash, now) {
+  if (typeof value !== 'string' || typeof pinHash !== 'string' || !pinHash) return false
+  const m = /^v1\.([0-9a-z]{1,12})\.([0-9a-f]{8})$/.exec(value)
+  if (!m) return false
+  const unlockedAt = parseInt(m[1], 36)
+  if (!Number.isSafeInteger(unlockedAt) || unlockedAt <= 0) return false
+  if (unlockedAt > now + 60000) return false // طابع مستقبلي = قيمة مزورة/فاسدة
+  return m[2] === pinSessionChecksum(unlockedAt, pinHash)
+}
+function markPinSessionUnlocked(sessionStore, pinHash, now) {
+  try {
+    sessionStore.setItem(PIN_SESSION_KEY, makePinSessionValue(now, pinHash))
+    return true
+  } catch { return false } // تعذر الحفظ: يفتح هذا التحميل فقط، وإعادة التحميل تطلب PIN
+}
+function clearPinSession(sessionStore) {
+  try { sessionStore.removeItem(PIN_SESSION_KEY) } catch { /* تجاهل */ }
+}
+function hasValidPinSession(sessionStore, pinHash, now) {
+  let value = null
+  try { value = sessionStore.getItem(PIN_SESSION_KEY) } catch { return false }
+  if (value === null) return false
+  if (!isValidPinSessionValue(value, pinHash, now)) {
+    clearPinSession(sessionStore)
+    return false
+  }
+  return true
+}
+// الحظر المؤقت بعد محاولات فاشلة يمنع تجاوز الجلسة: قيمة نشطة أو
+// فاسدة الشكل تمنع الدخول المباشر (fail closed للتجاوز)، والدخول
+// الصحيح بـ PIN يبقى طريق الاسترداد ويمسح الحظر.
+function isPinLockoutBlocking(localStore, now) {
+  let raw = null
+  try { raw = localStore.getItem('lockout_until') } catch { return true }
+  if (raw === null || raw === '') return false
+  if (!/^\d{1,16}$/.test(raw)) return true
+  return now < Number(raw)
+}
+// PIN-SESSION-END
+
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
   :root, :root[data-theme="dark"] {
@@ -796,6 +857,7 @@ function classifyCurrentQuestion(text) {
 
 function renderLogin() {
   isAppUnlocked = false
+  clearPinSession(sessionStorage) // القفل اليدوي (زر الخروج) يمسح جلسة التبويب
   app.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
       <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
@@ -815,6 +877,7 @@ function renderLogin() {
 
 function renderSetup() {
   isAppUnlocked = false
+  clearPinSession(sessionStorage)
   app.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
       <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
@@ -906,6 +969,9 @@ async function loadMessages() {
 
 async function renderChat() {
   isAppUnlocked = true
+  // كل وصول للدردشة يمر بفتح صحيح (إعداد/دخول/جلسة صالحة): ثبّت جلسة
+  // التبويب حتى تنجو إعادة التحميل، ويموت الفتح بإغلاق التبويب.
+  try { markPinSessionUnlocked(sessionStorage, localStorage.getItem('rouks_pin_hash') || '', Date.now()) } catch { /* بلا جلسة: إعادة التحميل تطلب PIN */ }
 
   app.innerHTML = `
     <div style="${style.container}">
@@ -2416,8 +2482,11 @@ async function renderChat() {
 }
 
 try {
-  if (localStorage.getItem('rouks_pin_hash')) renderLogin()
-  else renderSetup()
+  const pinHash = localStorage.getItem('rouks_pin_hash')
+  if (!pinHash) renderSetup()
+  else if (!isPinLockoutBlocking(localStorage, Date.now())
+    && hasValidPinSession(sessionStorage, pinHash, Date.now())) renderChat()
+  else renderLogin()
 } catch {
   app.textContent = 'التطبيق يتطلب تفعيل التخزين المحلي.'
 }

@@ -61,5 +61,24 @@ if (pub) {
   }
 }
 
+
+// تفاعل المقنّع مع حالات المحادثة (طلب أحمد 2026-12-13)
+const mainSrc = readFileSync(join(here, 'main.js'), 'utf8');
+for (const [state, needle] of [
+  ['typing', ".rk-logo--typing img { transform:scale(1.14); filter:brightness(1.35)"],
+  ['send', 'animation:rk-logo-send .5s ease'],
+  ['waiting', 'animation:rk-logo-breathe 1.2s ease-in-out infinite'],
+  ['done', 'animation:rk-logo-done .55s ease'],
+  ['error', 'animation:rk-logo-shake .45s ease'],
+  ['menu', '.rk-logo--menu { transform:rotate(9deg) scale(1.07)'],
+]) {
+  check(`حالة ${state} مربوطة بحركتها على الحاوية/الصورة`,
+    mainSrc.includes(needle) && mainSrc.includes(`'${state}'`));
+}
+check('تقليل الحركة يشمل صورة الشعار',
+  mainSrc.includes('.rk-logo, .rk-logo img { animation: none !important; transition: none !important; }'));
+check('الشعار صورة المقنّع في الترويسة',
+  /id="rk-logo" class="rk-logo"[^>]*><img src="\/icon\.svg"/.test(mainSrc));
+
 console.log(`icon: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

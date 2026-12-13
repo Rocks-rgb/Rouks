@@ -86,6 +86,7 @@ const SUITES = [
   { id: 'icon', label: 'app-icon', file: join(harnessDir, 'test-icon-2026-12-13.mjs'), staged: true },
   { id: 'layout', label: 'welcome-layout', file: join(harnessDir, 'test-welcome-layout-2026-12-13.mjs'), staged: true },
   { id: 'csp', label: 'csp-fetch', file: join(harnessDir, 'test-csp-fetch-2026-12-13.mjs'), staged: true },
+  { id: 'float', label: 'floating-icon', file: join(harnessDir, 'test-floating-icon-2026-12-13.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

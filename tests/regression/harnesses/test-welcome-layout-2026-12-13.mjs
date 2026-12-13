@@ -40,7 +40,7 @@ check('زر أيقونة: لمس 48 وزوايا وظل وحالات',
 check('زر القائمة أيقونة SVG لا ☰',
   /id="header-menu-btn"[^>]*class="rk-icon-btn"><svg/.test(main));
 check('خيارات القائمة بأيقونات SVG ورقائق أيقونة',
-  (main.match(/class="rk-hmenu-icon"/g) || []).length === 3
+  ((main.split('id="header-menu"')[1] || '').split('</header>')[0].match(/class="rk-hmenu-icon"/g) || []).length === 3
   && !main.includes('>☀️<span>') && !main.includes('>⚙️<span>') && !main.includes('>🚪<span>'));
 check('تبديل الثيم يبدّل الأيقونة ويبقي التسمية',
   main.includes("getElementById('theme-icon')")

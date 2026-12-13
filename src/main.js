@@ -307,6 +307,39 @@ mdStyles.textContent = `
   @keyframes rk-logo-done { 0%{transform:translateY(0) scale(1)} 40%{transform:translateY(-8px) scale(1.12)} 75%{transform:translateY(1px) scale(.98)} 100%{transform:translateY(0) scale(1.05)} }
   @keyframes rk-logo-pop { 0%{transform:scale(1)} 50%{transform:scale(1.18)} 100%{transform:scale(1)} }
   @keyframes rk-logo-shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-5px) rotate(-2deg)} 45%{transform:translateX(5px) rotate(2deg)} 70%{transform:translateX(-3px)} }
+
+  /* أيقونة Rouks العائمة العملية (أمر أحمد 2026-12-13): تطفو فوق
+     المحادثة وترى دائماً، إجراءات سريعة وسحب والتصاق وشارة حالة.
+     حركات transform/opacity فقط — لا مكتبات ولا حلقات JS. */
+  .rk-float { position:fixed; z-index:25; width:58px; height:58px; padding:0; border:none; background:transparent; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; transition:transform .3s cubic-bezier(.2,1.6,.4,1); }
+  .rk-float:focus-visible { outline:3px solid rgba(56,189,248,.8); outline-offset:3px; border-radius:22px; }
+  .rk-float.dragging { cursor:grabbing; transition:none; }
+  .rk-float-bob { display:block; width:100%; height:100%; animation:rk-float-bob 3.6s ease-in-out infinite; transition:transform .15s ease; }
+  .rk-float:active .rk-float-bob { transform:scale(.92); }
+  @keyframes rk-float-bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+  .rk-float-logo { display:block; width:100%; height:100%; border-radius:20px; background:#0a1626; border:1px solid rgba(56,189,248,.45); box-shadow:0 14px 34px rgba(2,12,27,.45), 0 0 0 1px rgba(255,255,255,.08) inset, 0 0 18px rgba(34,211,238,.28); backdrop-filter:blur(10px); }
+  .rk-float-logo img { border-radius:19px; }
+  .rk-logo--media { box-shadow:0 0 0 4px rgba(167,139,250,.45), 0 0 20px rgba(167,139,250,.55); animation:rk-logo-pop .45s ease; }
+  .rk-logo--media img { filter:brightness(1.35) saturate(1.5); }
+  .rk-float-ring { position:absolute; inset:-5px; border-radius:25px; border:3px solid transparent; pointer-events:none; opacity:0; transition:opacity .25s ease; }
+  .rk-float[data-state="waiting"] .rk-float-ring { opacity:1; border-top-color:#22d3ee; border-inline-end-color:rgba(34,211,238,.35); animation:rk-float-spin 1s linear infinite; }
+  .rk-float[data-state="done"] .rk-float-ring { opacity:1; border-color:rgba(34,197,94,.8); }
+  .rk-float[data-state="error"] .rk-float-ring { opacity:1; border-color:rgba(220,38,38,.85); }
+  @keyframes rk-float-spin { to { transform:rotate(360deg); } }
+  .rk-float-badge { position:absolute; top:-7px; inset-inline-start:-7px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:999px; background:#16a34a; color:#fff; font-size:11px; font-weight:bold; font-family:system-ui,sans-serif; display:none; align-items:center; justify-content:center; box-shadow:0 6px 16px rgba(22,163,74,.5); pointer-events:none; }
+  .rk-float-badge.show { display:flex; animation:rk-logo-pop .4s cubic-bezier(.2,1.6,.4,1); }
+  .rk-float-label { position:absolute; bottom:calc(100% + 10px); inset-inline-end:0; white-space:nowrap; background:var(--rk-toast-bg); color:var(--rk-toast-text); border:1px solid var(--rk-border); padding:6px 12px; border-radius:999px; font-size:12px; font-weight:bold; font-family:system-ui,sans-serif; box-shadow:0 10px 24px rgba(2,12,27,.35); opacity:0; transform:translateY(5px) scale(.95); transition:opacity .22s ease, transform .22s cubic-bezier(.2,1.6,.4,1); pointer-events:none; }
+  .rk-float-label.show { opacity:1; transform:translateY(0) scale(1); }
+  .rk-float-actions { position:fixed; z-index:26; width:min(248px,86vw); background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:22px; box-shadow:0 24px 56px rgba(2,12,27,.5); padding:8px; display:none; flex-direction:column; gap:2px; backdrop-filter:blur(16px); direction:rtl; font-family:system-ui,sans-serif; }
+  .rk-float-actions.open { display:flex; animation:rk-float-menu-in .28s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes rk-float-menu-in { from{opacity:0; transform:translateY(10px) scale(.94)} to{opacity:1; transform:none} }
+  .rk-float-actions button { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:9px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; font-weight:600; font-family:system-ui,sans-serif; border-radius:15px; cursor:pointer; text-align:start; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
+  .rk-float-actions button:hover { background:rgba(56,189,248,.14); }
+  .rk-float-actions button:active { background:rgba(56,189,248,.22); transform:scale(.985); }
+  .rk-float-actions button:focus-visible { outline:3px solid rgba(56,189,248,.65); outline-offset:-3px; }
+  .rk-float-restore { position:fixed; z-index:25; inset-inline-end:0; bottom:calc(120px + env(safe-area-inset-bottom, 0px)); min-width:48px; min-height:48px; border:1px solid var(--rk-border); border-inline-end:none; border-radius:16px 0 0 16px; background:var(--rk-panel-bg); color:var(--rk-text); font-size:18px; cursor:pointer; display:none; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(2,12,27,.35); -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .rk-float-restore.show { display:flex; }
+  .rk-float-restore:focus-visible { outline:3px solid rgba(56,189,248,.65); outline-offset:2px; }
   .rk-header-menu { position:absolute; top:calc(100% + 10px); inset-inline-end:0; min-width:214px; background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:20px; box-shadow:0 24px 56px rgba(2,12,27,.38); padding:8px; display:none; flex-direction:column; gap:2px; z-index:30; backdrop-filter:blur(14px); }
   .rk-header-menu.open { display:flex; animation:rk-logo-pop .22s ease; }
   .rk-header-menu button { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:9px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; font-weight:600; font-family:system-ui,sans-serif; border-radius:14px; cursor:pointer; text-align:start; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
@@ -332,6 +365,8 @@ mdStyles.textContent = `
     .rk-icon-btn:hover, .rk-icon-btn:active, .rk-header-menu button:active, #msg-context-menu button:active { transform: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
     .rouks-typing-dots::after, .rouks-rec-dot, .rk-logo, .rk-logo img { animation: none !important; transition: none !important; }
+    .rk-float, .rk-float-bob, .rk-float-ring, .rk-float-badge, .rk-float-label, .rk-float-actions, .rk-float-actions button { animation: none !important; transition: none !important; }
+    .rk-float[data-state="waiting"] .rk-float-ring { opacity:1; border-color:rgba(34,211,238,.8); }
   }
 `
 document.head.appendChild(mdStyles)
@@ -1027,6 +1062,22 @@ async function renderChat() {
         </div>
         <button id="send-btn" type="button" class="rouks-touch rouks-press" aria-label="إرسال" style="${style.sendBtn}">➤</button>
       </div>
+
+      <button id="rk-float" type="button" class="rk-float" data-state="" aria-label="أيقونة Rouks العائمة — إجراءات سريعة" aria-haspopup="menu" aria-expanded="false" title="Rouks: إجراءات سريعة (اسحب للتحريك، ضغط مطوّل للإخفاء)">
+        <span class="rk-float-bob"><span id="rk-float-logo" class="rk-logo rk-float-logo" aria-hidden="true"><img src="/icon.svg" alt="" aria-hidden="true" draggable="false"></span></span>
+        <span class="rk-float-ring" aria-hidden="true"></span>
+        <span id="rk-float-badge" class="rk-float-badge" aria-hidden="true">جديد</span>
+        <span id="rk-float-label" class="rk-float-label" role="status" aria-live="polite"></span>
+      </button>
+      <div id="rk-float-actions" class="rk-float-actions" role="menu" aria-label="إجراءات Rouks السريعة">
+        <button type="button" role="menuitem" data-float-action="bottom"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span>آخر رسالة</span></button>
+        <button type="button" role="menuitem" data-float-action="ideas"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg></span><span>قائمة أفكاري</span></button>
+        <button type="button" role="menuitem" data-float-action="media"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 12.5-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8L13 5a3.7 3.7 0 0 1 5.2 5.2l-8.2 8.2a1.85 1.85 0 0 1-2.6-2.6L14 9.2"/></svg></span><span>الوسائط</span></button>
+        <button type="button" role="menuitem" data-float-action="settings"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span><span>الإعدادات</span></button>
+        <button type="button" role="menuitem" data-float-action="new"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>محادثة جديدة</span></button>
+        <button type="button" role="menuitem" data-float-action="hide"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c7 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.7M6.6 6.9C3.6 8.8 2 12 2 12s3 7 10 7c1.5 0 2.9-.3 4.1-.9"/></svg></span><span>إخفاء الأيقونة</span></button>
+      </div>
+      <button id="rk-float-restore" type="button" class="rk-float-restore" aria-label="إظهار أيقونة Rouks العائمة" title="إظهار أيقونة Rouks">◐</button>
       <div id="media-sheet" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="اختيار وسائط" style="display:none;">
         <div class="rouks-panel">
           <h2 style="color:var(--rk-text);font-size:18px;margin:0 0 4px;">الوسائط</h2>
@@ -1131,17 +1182,200 @@ async function renderChat() {
   const sendBtn = document.getElementById('send-btn')
   const chatBox = document.getElementById('chat-box')
   const logoutBtn = document.getElementById('logout-btn')
-  // شعار تفاعلي: حالة بصرية لكل فعل على الشاشة.
+  // شعار تفاعلي + أيقونة عائمة عملية: آلة حالات واحدة تقود شعار
+  // الترويسة والأيقونة العائمة معاً (لا آلة موازية). العائمة تطفو فوق
+  // المحادثة دائماً بعد فتح PIN، وتتفاعل مع الرسائل فعلياً.
   const rkLogo = document.getElementById('rk-logo')
+  const rkFloat = document.getElementById('rk-float')
+  const rkFloatLogo = document.getElementById('rk-float-logo')
+  const rkFloatBadge = document.getElementById('rk-float-badge')
+  const rkFloatLabel = document.getElementById('rk-float-label')
+  const rkFloatActions = document.getElementById('rk-float-actions')
+  const rkFloatRestore = document.getElementById('rk-float-restore')
   let rkLogoTimer = null
-  const setLogoState = (state, holdMs = 900) => {
-    if (!rkLogo) return
-    rkLogo.className = 'rk-logo' + (state ? ' rk-logo--' + state : '')
+  let rkFloatLabelTimer = null
+  const setFloatLabel = (text, holdMs = 1600) => {
+    if (!rkFloatLabel) return
+    clearTimeout(rkFloatLabelTimer)
+    if (!text) { rkFloatLabel.classList.remove('show'); return }
+    rkFloatLabel.textContent = text
+    rkFloatLabel.classList.add('show')
+    if (holdMs > 0) rkFloatLabelTimer = setTimeout(() => rkFloatLabel.classList.remove('show'), holdMs)
+  }
+  const setLogoState = (state, holdMs = 900, label = '') => {
+    const cls = 'rk-logo' + (state ? ' rk-logo--' + state : '')
+    if (rkLogo) rkLogo.className = cls
+    if (rkFloatLogo) rkFloatLogo.className = cls + ' rk-float-logo'
+    if (rkFloat) {
+      rkFloat.dataset.state = state || ''
+      rkFloat.setAttribute('aria-label',
+        'أيقونة Rouks العائمة — إجراءات سريعة' + (label ? ' — الحالة: ' + label : ''))
+    }
+    if (label) setFloatLabel(label, state === 'waiting' ? 0 : 1600)
+    else if (!state) setFloatLabel('')
     clearTimeout(rkLogoTimer)
     if (state && state !== 'waiting' && holdMs > 0) {
-      rkLogoTimer = setTimeout(() => { rkLogo.className = 'rk-logo' }, holdMs)
+      rkLogoTimer = setTimeout(() => setLogoState('', 0), holdMs)
     }
   }
+  // ----- الأيقونة العائمة: موضع/سحب/التصاق/حفظ/إخفاء/إجراءات -----
+  const FLOAT_SIZE = 58
+  const floatClampTop = (top) => Math.max(76, Math.min(top, window.innerHeight - FLOAT_SIZE - 92))
+  const floatEdgeLeft = (side) => side === 'left' ? 12 : Math.max(12, window.innerWidth - FLOAT_SIZE - 12)
+  let floatSide = 'left'
+  const placeFloat = (side, topRatio, snap) => {
+    if (!rkFloat) return
+    floatSide = side === 'right' ? 'right' : 'left'
+    const top = floatClampTop(Math.round((Number(topRatio) || 0.72) * window.innerHeight))
+    rkFloat.style.left = floatEdgeLeft(floatSide) + 'px'
+    rkFloat.style.top = top + 'px'
+    rkFloat.style.right = 'auto'; rkFloat.style.bottom = 'auto'
+  }
+  const saveFloatPos = () => {
+    try {
+      const top = rkFloat ? parseFloat(rkFloat.style.top) || 0 : 0
+      localStorage.setItem('rouks_float_pos', JSON.stringify({
+        side: floatSide, topRatio: window.innerHeight ? top / window.innerHeight : 0.72,
+      }))
+    } catch { /* التخزين معطل: الموضع لهذه الجلسة فقط */ }
+  }
+  const loadFloatPos = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('rouks_float_pos') || 'null')
+      if (raw && (raw.side === 'left' || raw.side === 'right')
+        && Number.isFinite(raw.topRatio)) return raw
+    } catch { /* قيمة فاسدة: الافتراضي */ }
+    return { side: 'left', topRatio: 0.72 }
+  }
+  const closeFloatActions = () => {
+    if (!rkFloatActions) return
+    rkFloatActions.classList.remove('open')
+    if (rkFloat) rkFloat.setAttribute('aria-expanded', 'false')
+  }
+  const openFloatActions = () => {
+    if (!rkFloatActions || !rkFloat) return
+    const r = rkFloat.getBoundingClientRect()
+    rkFloatActions.classList.add('open')
+    const w = Math.min(248, window.innerWidth * 0.86)
+    const h = rkFloatActions.offsetHeight || 330
+    let left = floatSide === 'left' ? r.left : r.right - w
+    left = Math.max(10, Math.min(left, window.innerWidth - w - 10))
+    let top = r.top - h - 12
+    if (top < 76) top = Math.min(r.bottom + 12, window.innerHeight - h - 92)
+    rkFloatActions.style.left = left + 'px'
+    rkFloatActions.style.top = Math.max(76, top) + 'px'
+    rkFloat.setAttribute('aria-expanded', 'true')
+    setLogoState('menu', 700)
+  }
+  const setFloatHidden = (hidden) => {
+    if (rkFloat) rkFloat.style.display = hidden ? 'none' : ''
+    if (rkFloatRestore) rkFloatRestore.classList.toggle('show', !!hidden)
+    if (hidden) closeFloatActions()
+    try { localStorage.setItem('rouks_float_hidden', hidden ? '1' : '0') } catch { /* تجاهل */ }
+  }
+  if (rkFloat) {
+    const savedPos = loadFloatPos()
+    placeFloat(savedPos.side, savedPos.topRatio, false)
+    try { if (localStorage.getItem('rouks_float_hidden') === '1') setFloatHidden(true) } catch { /* تجاهل */ }
+    let drag = null
+    let longPressTimer = null
+    let suppressClick = false
+    rkFloat.addEventListener('pointerdown', (e) => {
+      const r = rkFloat.getBoundingClientRect()
+      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY,
+        dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false }
+      try { rkFloat.setPointerCapture(e.pointerId) } catch { /* تجاهل */ }
+      clearTimeout(longPressTimer)
+      longPressTimer = setTimeout(() => {
+        if (drag && !drag.moved) { suppressClick = true; setFloatHidden(true) }
+      }, 550)
+    })
+    rkFloat.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return
+      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) return
+      drag.moved = true
+      clearTimeout(longPressTimer)
+      closeFloatActions()
+      rkFloat.classList.add('dragging')
+      const left = Math.max(6, Math.min(e.clientX - drag.dx, window.innerWidth - FLOAT_SIZE - 6))
+      rkFloat.style.left = left + 'px'
+      rkFloat.style.top = floatClampTop(e.clientY - drag.dy) + 'px'
+    })
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return
+      clearTimeout(longPressTimer)
+      const wasMoved = drag.moved
+      drag = null
+      rkFloat.classList.remove('dragging')
+      if (wasMoved) {
+        suppressClick = true
+        const r = rkFloat.getBoundingClientRect()
+        const side = (r.left + FLOAT_SIZE / 2) < window.innerWidth / 2 ? 'left' : 'right'
+        placeFloat(side, r.top / window.innerHeight, true)
+        // التصاق ناعم بـtransform فقط (لا انتقال تخطيط على هاتف ضعيف)
+        const nr = rkFloat.getBoundingClientRect()
+        const dx = r.left - nr.left, dy = r.top - nr.top
+        if ((dx || dy) && rkFloat.animate
+          && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          rkFloat.animate(
+            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+            { duration: 380, easing: 'cubic-bezier(.2,1.6,.4,1)' })
+        }
+        saveFloatPos()
+      }
+    }
+    rkFloat.addEventListener('pointerup', endDrag)
+    rkFloat.addEventListener('pointercancel', endDrag)
+    rkFloat.addEventListener('click', () => {
+      if (suppressClick) { suppressClick = false; return }
+      if (rkFloatActions && rkFloatActions.classList.contains('open')) closeFloatActions()
+      else openFloatActions()
+    })
+    window.addEventListener('resize', () => {
+      const r = rkFloat.getBoundingClientRect()
+      placeFloat(floatSide, r.top / Math.max(1, window.innerHeight), false)
+      closeFloatActions()
+    })
+    document.addEventListener('click', (e) => {
+      if (rkFloatActions && rkFloatActions.classList.contains('open')
+        && !rkFloatActions.contains(e.target) && !rkFloat.contains(e.target)) closeFloatActions()
+    })
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFloatActions() })
+  }
+  if (rkFloatRestore) rkFloatRestore.addEventListener('click', () => {
+    setFloatHidden(false); setLogoState('done', 900, 'أنا هنا')
+  })
+  if (rkFloatActions) rkFloatActions.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-float-action]')
+    if (!btn) return
+    const action = btn.dataset.floatAction
+    closeFloatActions()
+    if (action === 'bottom') {
+      stickToBottom = true; scrollToBottom()
+      if (rkFloatBadge) rkFloatBadge.classList.remove('show')
+    } else if (action === 'ideas') {
+      if (!isBusy) sendMessage('اعرض قائمة أفكاري وحالاتها')
+    } else if (action === 'media') {
+      const mb = document.getElementById('media-btn'); if (mb && !isBusy) mb.click()
+    } else if (action === 'settings') {
+      const sb = document.getElementById('settings-btn'); if (sb) sb.click()
+    } else if (action === 'new') {
+      if (isBusy) { showCopyToast('انتظر انتهاء الرد الحالي أولاً.'); return }
+      if (!window.confirm('بدء محادثة جديدة؟ تُمسح الرسائل المحفوظة على هذا الجهاز.')) return
+      try { await db.messages.clear() } catch { /* المسح المحلي فشل: نكمل بتنظيف الشاشة */ }
+      chatHistory = []; lastUserText = ''; lastAssistantText = ''
+      chatBox.replaceChildren()
+      const welcome = document.createElement('div')
+      welcome.id = 'welcome-bubble'; welcome.className = 'rouks-bubble'
+      welcome.style.cssText = style.aiBubble
+      welcome.textContent = 'محادثة جديدة. أهلاً بيك! أنا Rouks، جاهز لخدمتك.'
+      chatBox.appendChild(welcome)
+      stickToBottom = true; scrollToBottom()
+      setLogoState('done', 900, 'محادثة جديدة')
+    } else if (action === 'hide') {
+      setFloatHidden(true)
+    }
+  })
   const headerMenuBtn = document.getElementById('header-menu-btn')
   const headerMenu = document.getElementById('header-menu')
   const closeHeaderMenu = () => {
@@ -1152,7 +1386,7 @@ async function renderChat() {
     e.stopPropagation()
     const open = headerMenu.classList.toggle('open')
     headerMenuBtn.setAttribute('aria-expanded', String(open))
-    setLogoState(open ? 'menu' : '', 700)
+    setLogoState(open ? 'menu' : '', 700, open ? 'القائمة' : '')
   })
   headerMenu.addEventListener('click', () => closeHeaderMenu())
   document.addEventListener('click', (e) => {
@@ -1166,8 +1400,17 @@ async function renderChat() {
   // تصحيح أحمد 2026-12-11: عند الدخول تنزل المحادثة تلقائياً لآخر
   // رسالة مرسلة. بعدها يتبع الأسفل فقط إن بقي قربه أو أرسل رسالة.
   let stickToBottom = true
+  let lastChatScrollTop = 0
   chatBox.addEventListener('scroll', () => {
     stickToBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120
+    if (stickToBottom && rkFloatBadge) rkFloatBadge.classList.remove('show')
+    if (rkFloat && !rkFloat.classList.contains('dragging')) {
+      const dir = chatBox.scrollTop > lastChatScrollTop ? 1 : -1
+      rkFloat.style.transform = `rotate(${dir * 4}deg)`
+      clearTimeout(rkFloat._tiltTimer)
+      rkFloat._tiltTimer = setTimeout(() => { rkFloat.style.transform = '' }, 220)
+    }
+    lastChatScrollTop = chatBox.scrollTop
   }, { passive: true })
   const observer = new MutationObserver(() => {
     if (stickToBottom) scrollToBottom()
@@ -1178,7 +1421,7 @@ async function renderChat() {
   const copyToast = document.getElementById('copy-toast')
   let copyToastTimer = null
   const showCopyToast = (msg) => {
-    if (msg.includes('نُسخ')) setLogoState('copy', 900)
+    if (msg.includes('نُسخ')) setLogoState('copy', 900, 'نُسخ ✓')
     copyToast.textContent = msg
     copyToast.style.display = 'block'
     clearTimeout(copyToastTimer)
@@ -1680,6 +1923,7 @@ async function renderChat() {
   // الفيديو: فهم إطارات مستخرجة على الجهاز فقط — لا صوت ولا حركة.
   let lastAssistantText = ''
   const mediaBtn = document.getElementById('media-btn')
+  if (mediaBtn) mediaBtn.addEventListener('click', () => { if (!isBusy) setLogoState('media', 700, 'الوسائط') })
   const sheet = document.getElementById('media-sheet')
   const previewOverlay = document.getElementById('media-preview')
   const recordOverlay = document.getElementById('media-record')
@@ -2323,7 +2567,7 @@ async function renderChat() {
     if (!text) return
 
     setBusy(true)
-    setLogoState('send', 500)
+    setLogoState('send', 500, 'أُرسلت')
     try {
       stickToBottom = true
       addMessageUI('user', text, Date.now())
@@ -2349,13 +2593,15 @@ async function renderChat() {
           ? 'جارٍ البحث في المصادر...'
           : 'جاري التفكير في السحابة...')
       let reply
-      setLogoState('waiting', 0)
+      setLogoState('waiting', 0, isSuppliedContentTask(text) ? 'يحلّل…'
+        : classifyCurrentQuestion(text) ? 'يبحث…' : 'يفكّر…')
       try {
         reply = await askAgent(text, typing)
       } finally {
         typing.remove()
       }
-      setLogoState('done', 1100)
+      setLogoState('done', 1100, 'تم ✓')
+      if (!stickToBottom && rkFloatBadge) rkFloatBadge.classList.add('show')
 
       if (!reply) {
         addMessageUI('assistant', '❌ وصل رد فارغ من الوكيل.', Date.now())
@@ -2371,7 +2617,7 @@ async function renderChat() {
         catch (err) { addMessageUI('assistant', `❌ تعذر نطق الرد: ${err.message}`, Date.now()) }
       }
     } catch (err) {
-      setLogoState('error', 1200)
+      setLogoState('error', 1200, 'خطأ')
       addMessageUI('assistant', `❌ خطأ: ${err.message}`, Date.now())
     } finally {
       setBusy(false)
@@ -2434,12 +2680,14 @@ async function renderChat() {
           if (typingEl) {
             const span = typingEl.querySelector('span')
             if (span) span.textContent = 'وصلت رسالتك، جارٍ التفكير...'
+            setFloatLabel('يفكّر…', 0)
           }
         } else if (data.type === 'tool') {
           // إشعار اختياري من الوكيل أثناء تنفيذ أداة — نعرضه في مؤشر الكتابة.
           if (typingEl) {
             const span = typingEl.querySelector('span')
             if (span) span.textContent = `جارٍ تنفيذ الأداة «${data.tool || ''}»…`
+            setFloatLabel('يستخدم أداة…', 0)
           }
         } else if (data.type === 'error') {
           if (!settled) {
@@ -2469,7 +2717,7 @@ async function renderChat() {
   }
 
   sendBtn.addEventListener('click', sendMessage)
-  input.addEventListener('input', () => { if (!isBusy) setLogoState(input.value ? 'typing' : '', 1200) })
+  input.addEventListener('input', () => { if (!isBusy) setLogoState(input.value ? 'typing' : '', 1200, input.value ? 'أستمع…' : '') })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage() }
   })

@@ -142,7 +142,7 @@ check('رقائق وبطاقات الترحيب محذوفة نهائياً (أ�
   !mainSrc.includes('rk-actions') && !mainSrc.includes('rk-cards')
   && !mainSrc.includes('rk-chip') && !mainSrc.includes('data-q'));
 check('أفاتار أيقونة المقنّع ونقطة حالة نابضة',
-  mainSrc.includes('<img src="/icon.svg"')
+  mainSrc.includes('class="rk-face"')
   && mainSrc.includes('rk-status-dot') && mainSrc.includes('متصل، جاهز لخدمتك'));
 check('أيقونات SVG عصرية: عقد مشاركة ومقص تحديد',
   mainSrc.includes('<circle cx="18" cy="5" r="3"/>')

@@ -83,10 +83,11 @@ const SUITES = [
   { id: 'supplied', label: 'supplied-copy', file: join(harnessDir, 'test-supplied-copy-2026-12-11.mjs'), staged: true },
   { id: 'typo', label: 'typo-dialect', file: join(harnessDir, 'test-typo-dialect-2026-12-11.mjs'), staged: true },
   { id: 'pin', label: 'pin-session', file: join(harnessDir, 'test-pin-session-2026-12-13.mjs'), staged: true },
+  { id: 'pin-recovery', label: 'pin-recovery', file: join(harnessDir, 'test-pin-recovery-2026-12-14.mjs'), staged: true },
   { id: 'icon', label: 'app-icon', file: join(harnessDir, 'test-icon-2026-12-13.mjs'), staged: true },
   { id: 'layout', label: 'welcome-layout', file: join(harnessDir, 'test-welcome-layout-2026-12-13.mjs'), staged: true },
   { id: 'csp', label: 'csp-fetch', file: join(harnessDir, 'test-csp-fetch-2026-12-13.mjs'), staged: true },
-  { id: 'float', label: 'floating-icon', file: join(harnessDir, 'test-floating-icon-2026-12-13.mjs'), staged: true },
+  { id: 'face', label: 'top-face', file: join(harnessDir, 'test-top-face-2026-12-13.mjs'), staged: true },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

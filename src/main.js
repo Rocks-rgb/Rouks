@@ -158,6 +158,19 @@ function buildWsUrl() {
 }
 
 let isAppUnlocked = false
+let loginInFlight = false
+let setupInFlight = false
+// إبطال بين التبويبات: تغيّر/حذف تجزئة PIN في تبويب آخر وأنت
+// مفتوح هنا يقفل فوراً لشاشة الدخول. storage لا يصل لكاتبه أصلاً،
+// فتبويب الاستعادة نفسه لا يقفل نفسه عند commit.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if ((e.key === 'rouks_pin_hash' || e.key === null) && isAppUnlocked) {
+      clearPinSession(sessionStorage)
+      renderLogin()
+    }
+  })
+}
 
 // PIN-SESSION-START
 // جلسة فتح PIN حتى إغلاق التبويب فقط (اختيار أحمد 2026-12-13):
@@ -220,6 +233,399 @@ function isPinLockoutBlocking(localStore, now) {
 }
 // PIN-SESSION-END
 
+// PIN-RECOVERY-START
+// استعادة PIN المنسي برمز الوكيل الرئيسي (أمر أحمد 2026-12-14،
+// إصلاحات تدقيقَي Claude وChatGPT في اليوم نفسه):
+// التحقق عند الخادم عبر GET /bridge/auth-check?nonce=… (رئيسي فقط،
+// 403 لرمز جهاز صحيح، حد معدل قبل المصادقة، صفر توليد، بلا D1).
+// الذرية: نجاح التحقق لا يغيّر أي تخزين — الرمز المتحقق منه يبقى
+// في الذاكرة فقط حتى commit إنشاء PIN الجديد بعد التأكيد والتجزئة؛
+// ترك الشاشة قبل commit يبقي PIN القديم والرمز المخزّن كما هما.
+// رمز مخزّن لا يُستبدل أبداً؛ الرئيسي يُحفظ عند commit فقط إن كان
+// rouks_agent_token فارغاً. المحادثات (IndexedDB) والهوية والثيم
+// لا تُمس. كل فشل مغلق، والفشل الجزئي في commit يُوصف بدقة.
+const PIN_RECOVERY_ATTEMPTS_KEY = 'rouks_pin_recovery_attempts'
+const PIN_RECOVERY_LOCKOUT_KEY = 'rouks_pin_recovery_lockout_until'
+const PIN_RECOVERY_MAX_TOKEN_LENGTH = 1024
+const PIN_RECOVERY_MAX_ATTEMPTS = 5
+const PIN_RECOVERY_LOCKOUT_MS = 5 * 60000
+const PIN_RECOVERY_TIMEOUT_MS = 15000
+const LOGIN_MAX_ATTEMPTS = 5
+const LOGIN_LOCKOUT_MS = 5 * 60000
+let pinRecoveryInFlight = false
+
+// تطبيع الأرقام العربية-الهندية (٠-٩ و۰-۹) إلى 0-9 مرة واحدة عند
+// الحد، في الدخول والإنشاء والتأكيد قبل التحقق والتجزئة.
+function normalizePinDigits(raw) {
+  if (typeof raw !== 'string') return ''
+  return raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+}
+function isValidPinDigits(pin) { return /^[0-9]{4}$/.test(normalizePinDigits(pin)) }
+
+// تأكيد PIN الجديد: تطابق بعد التطبيع شرط قبل أي حفظ.
+function validateNewPin(pinRaw, confirmRaw) {
+  const pin = normalizePinDigits(pinRaw)
+  const confirm = normalizePinDigits(confirmRaw)
+  if (!/^[0-9]{4}$/.test(pin)) return { ok: false, message: 'يجب إدخال 4 أرقام.' }
+  if (pin !== confirm) return { ok: false, message: 'PIN والتأكيد غير متطابقين. أعد إدخالهما.' }
+  return { ok: true, pin }
+}
+
+// توحيد الرمز مرة واحدة عند الحد (كحفظ الإعدادات: trim للطرفين).
+// سبب الرفض محدد، ولا قصّ يحوّل رمزاً إلى آخر.
+function recoveryTokenError(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return 'أدخل رمز الوكيل الرئيسي.'
+  const token = raw.trim()
+  if (token.length > PIN_RECOVERY_MAX_TOKEN_LENGTH) {
+    return 'الرمز المدخل أطول من الحد المسموح. الصق الرمز كما هو دون زيادة.'
+  }
+  if (/[^\x20-\x7e]/.test(token)) {
+    return 'الرمز فيه أحرف لا تصلح في ترويسة (عربية أو تحكم). الصق الرمز كما هو من Cloudflare دون تغيير.'
+  }
+  return null
+}
+function canonicalizeRecoveryToken(raw) {
+  return recoveryTokenError(raw) ? null : raw.trim()
+}
+
+// فحص قراءة/كتابة مبكر قبل طلب التحقق: عطل التخزين رسالته منفصلة
+// ولا يُحسب محاولة ولا يصل للخادم. قيمة سابقة تحت مفتاح الفحص
+// تُحفظ وتُعاد كما هي — الفحص لا يحذف بيانات موجودة عند التصادم،
+// ولا يمسح شيئاً إن فشل قبل أن يكتب أصلاً.
+function probeLocalStorage(localStore) {
+  const key = '__rouks_storage_probe__'
+  let previous = null
+  let wrote = false
+  const restore = () => {
+    if (previous === null) localStore.removeItem(key)
+    else localStore.setItem(key, previous)
+  }
+  try {
+    previous = localStore.getItem(key)
+    localStore.setItem(key, '1')
+    wrote = true
+    const ok = localStore.getItem(key) === '1'
+    restore()
+    return ok && localStore.getItem(key) === previous
+  } catch {
+    if (wrote) { try { restore() } catch { /* تجاهل */ } }
+    return false
+  }
+}
+
+// nonce عشوائي آمن يُعاد من الخادم ويُفحص في الجسم: رد قديم/مخزّن
+// أو جسم مزوّر لا يمر. بلا مصدر عشوائية آمن = فشل مغلق.
+function makeRecoveryNonce(nonceFn) {
+  if (typeof nonceFn === 'function') {
+    const n = nonceFn()
+    return typeof n === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(n) ? n : null
+  }
+  try {
+    const bytes = new Uint8Array(18)
+    crypto.getRandomValues(bytes)
+    let out = ''
+    for (const b of bytes) out += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'[b & 63]
+    return out
+  } catch { return null }
+}
+
+// المتبقي من قفل الاستعادة. قيمة فاسدة أو أبعد من مدة القفل
+// (ساعة رجعت/عبث) تُقفل 5 دقائق من الآن وتُعاد كتابتها سليمة —
+// مغلق بلا قفل أبدي. فشل قراءة التخزين = مقفل (fail closed).
+function recoveryLockoutRemainingMs(localStore, now) {
+  let raw = null
+  try { raw = localStore.getItem(PIN_RECOVERY_LOCKOUT_KEY) } catch { return PIN_RECOVERY_LOCKOUT_MS }
+  if (raw === null || raw === '') return 0
+  if (!/^\d{1,16}$/.test(raw) || Number(raw) - now > PIN_RECOVERY_LOCKOUT_MS) {
+    try { localStore.setItem(PIN_RECOVERY_LOCKOUT_KEY, String(now + PIN_RECOVERY_LOCKOUT_MS)) } catch { /* يبقى مقفلاً هذه المحاولة */ }
+    return PIN_RECOVERY_LOCKOUT_MS
+  }
+  const remaining = Number(raw) - now
+  return remaining > 0 ? remaining : 0
+}
+
+function recoveryAttempts(localStore) {
+  let raw = null
+  try { raw = localStore.getItem(PIN_RECOVERY_ATTEMPTS_KEY) } catch { return PIN_RECOVERY_MAX_ATTEMPTS }
+  if (raw === null || raw === '') return 0
+  if (!/^\d{1,3}$/.test(raw)) return PIN_RECOVERY_MAX_ATTEMPTS
+  return Math.min(Number(raw), PIN_RECOVERY_MAX_ATTEMPTS)
+}
+
+// يُعدّ فقط رفض 401 (رمز خاطئ)؛ 403 رمز جهاز صحيح لا يُحتسب
+// تخميناً، والشبكة/429/503 لا تُعدّ.
+function recordPinRecoveryFailure(localStore, now) {
+  const attempts = recoveryAttempts(localStore) + 1
+  if (attempts >= PIN_RECOVERY_MAX_ATTEMPTS) {
+    try { localStore.setItem(PIN_RECOVERY_LOCKOUT_KEY, String(now + PIN_RECOVERY_LOCKOUT_MS)) } catch { /* القفل العميل إضافي؛ حد الخادم هو الحارس */ }
+    try { localStore.setItem(PIN_RECOVERY_ATTEMPTS_KEY, '0') } catch { /* تجاهل */ }
+    return { locked: true, remainingMs: PIN_RECOVERY_LOCKOUT_MS, attemptsLeft: 0 }
+  }
+  try { localStore.setItem(PIN_RECOVERY_ATTEMPTS_KEY, String(attempts)) } catch { /* تجاهل */ }
+  return { locked: false, remainingMs: 0, attemptsLeft: PIN_RECOVERY_MAX_ATTEMPTS - attempts }
+}
+
+// بوابة قفل الدخول الصارمة: قيم lockout_until/login_attempts فاسدة
+// أو بعيدة جداً = حظر مؤقت 5 دقائق يُعاد تثبيته سليماً ورسالة،
+// لا NaN صامت يفتح أو يعلّق. عطل قراءة التخزين رسالته منفصلة.
+function readLoginGate(localStore, now) {
+  let rawLock = null
+  let rawAttempts = null
+  try {
+    rawLock = localStore.getItem('lockout_until')
+    rawAttempts = localStore.getItem('login_attempts')
+  } catch {
+    return { blocked: true, storageError: true, remainingMs: LOGIN_LOCKOUT_MS,
+      message: 'تعذر قراءة التخزين المحلي على هذا الجهاز. فعّل تخزين الموقع ثم أعد المحاولة.' }
+  }
+  const lockCorrupt = rawLock !== null && rawLock !== '' && !/^\d{1,16}$/.test(rawLock)
+  const attemptsCorrupt = rawAttempts !== null && rawAttempts !== ''
+    && (!/^\d{1,3}$/.test(rawAttempts) || Number(rawAttempts) >= LOGIN_MAX_ATTEMPTS)
+  const lockUntil = lockCorrupt ? 0 : Number(rawLock || 0)
+  const farFuture = lockUntil - now > LOGIN_LOCKOUT_MS
+  if (lockCorrupt || attemptsCorrupt || farFuture) {
+    try {
+      localStore.setItem('lockout_until', String(now + LOGIN_LOCKOUT_MS))
+      localStore.setItem('login_attempts', '0')
+    } catch {
+      return { blocked: true, storageError: true, remainingMs: LOGIN_LOCKOUT_MS,
+        message: 'تعذر الكتابة في التخزين المحلي على هذا الجهاز. فعّل تخزين الموقع ثم أعد المحاولة.' }
+    }
+    return { blocked: true, corrupt: true, remainingMs: LOGIN_LOCKOUT_MS,
+      message: 'قيم قفل الدخول على هذا الجهاز فاسدة، فحُظر الدخول مؤقتاً 5 دقائق حمايةً للحساب.' }
+  }
+  if (lockUntil > now) {
+    const remainingMs = lockUntil - now
+    return { blocked: true, remainingMs,
+      message: `محظور مؤقتاً. حاول بعد ${Math.ceil(remainingMs / 60000)} دقيقة.` }
+  }
+  return { blocked: false, remainingMs: 0 }
+}
+
+function recordLoginFailure(localStore, now) {
+  let raw = null
+  try { raw = localStore.getItem('login_attempts') } catch {
+    return { storageError: true, locked: false, attemptsLeft: 0, remainingMs: 0,
+      message: 'تعذر الكتابة في التخزين المحلي على هذا الجهاز.' }
+  }
+  if (raw !== null && raw !== '' && !/^\d{1,3}$/.test(raw)) {
+    try {
+      localStore.setItem('lockout_until', String(now + LOGIN_LOCKOUT_MS))
+      localStore.setItem('login_attempts', '0')
+    } catch { /* الحظر يُعلن رغم فشل التثبيت */ }
+    return { locked: true, corrupt: true, attemptsLeft: 0, remainingMs: LOGIN_LOCKOUT_MS,
+      message: 'قيم قفل الدخول فاسدة، فحُظر الدخول مؤقتاً 5 دقائق.' }
+  }
+  const attempts = Number(raw || 0) + 1
+  try {
+    if (attempts >= LOGIN_MAX_ATTEMPTS) {
+      localStore.setItem('lockout_until', String(now + LOGIN_LOCKOUT_MS))
+      localStore.setItem('login_attempts', '0')
+      return { locked: true, attemptsLeft: 0, remainingMs: LOGIN_LOCKOUT_MS,
+        message: '5 محاولات خاطئة. مقفل 5 دقائق.' }
+    }
+    localStore.setItem('login_attempts', String(attempts))
+  } catch {
+    return { storageError: true, locked: false, attemptsLeft: 0, remainingMs: 0,
+      message: 'تعذر الكتابة في التخزين المحلي على هذا الجهاز.' }
+  }
+  return { locked: false, attemptsLeft: LOGIN_MAX_ATTEMPTS - attempts, remainingMs: 0,
+    message: `خطأ. باقي ${LOGIN_MAX_ATTEMPTS - attempts} محاولات.` }
+}
+
+// commit وحده يكتب: تجزئة PIN الجديد أولاً مع تأكيد قراءة، ثم مسح
+// عدّادات الدخول/الاستعادة والجلسة، ثم حفظ الرمز المتحقق منه فقط
+// إن لم يوجد رمز مخزّن (المخزّن لا يُستبدل أبداً). فشل جزئي يرجع
+// changed دقيقاً ورسالة تصف ما حدث فعلاً.
+function commitPinSetup({ localStore, sessionStore, newPinHash, verifiedToken }) {
+  const changed = []
+  if (typeof newPinHash !== 'string' || !newPinHash) {
+    return { ok: false, code: 'storage', changed,
+      message: 'تعذر تجهيز PIN الجديد؛ لم يتغير شيء.' }
+  }
+  let existingToken = null
+  try { existingToken = localStore.getItem('rouks_agent_token') } catch {
+    return { ok: false, code: 'storage', changed,
+      message: 'تعذر قراءة التخزين المحلي؛ لم يتغير شيء.' }
+  }
+  let hashSaved = false
+  try {
+    localStore.setItem('rouks_pin_hash', newPinHash)
+    hashSaved = localStore.getItem('rouks_pin_hash') === newPinHash
+  } catch { hashSaved = false }
+  if (!hashSaved) {
+    let current = null
+    try { current = localStore.getItem('rouks_pin_hash') } catch { /* مجهول */ }
+    if (current === newPinHash) hashSaved = true
+    else {
+      return { ok: false, code: 'storage', changed,
+        message: 'تعذر حفظ PIN الجديد على هذا الجهاز؛ بقي PIN السابق كما هو. فعّل تخزين الموقع ثم أعد المحاولة.' }
+    }
+  }
+  changed.push('pin')
+  const clearFailures = []
+  for (const key of ['login_attempts', 'lockout_until',
+    PIN_RECOVERY_ATTEMPTS_KEY, PIN_RECOVERY_LOCKOUT_KEY]) {
+    try {
+      localStore.removeItem(key)
+      if (localStore.getItem(key) !== null) clearFailures.push(key)
+    } catch { clearFailures.push(key) }
+  }
+  if (!clearFailures.length) changed.push('counters')
+  try { sessionStore.removeItem('rouks_pin_session') } catch { /* جلسة مربوطة بالتجزئة القديمة وباطلة أصلاً */ }
+  let tokenSaved = false
+  let tokenFailed = false
+  if (verifiedToken && !existingToken) {
+    try {
+      localStore.setItem('rouks_agent_token', verifiedToken)
+      tokenSaved = localStore.getItem('rouks_agent_token') === verifiedToken
+    } catch { tokenSaved = false }
+    if (tokenSaved) changed.push('token')
+    else tokenFailed = true
+  }
+  if (clearFailures.length || tokenFailed) {
+    return { ok: false, code: 'partial', changed, tokenSaved,
+      keptExistingToken: !!existingToken,
+      message: 'حُفظ PIN الجديد فعلاً.'
+        + (clearFailures.length ? ' تعذر مسح عدّادات القفل، فقد يبقى حظر مؤقت قائماً.' : '')
+        + (tokenFailed ? ' تعذر حفظ رمز الوكيل على الجهاز؛ أدخله من الإعدادات بعد الدخول بـPIN الجديد.' : '')
+        + ' اضغط «إنشاء وحفظ» مجدداً لإعادة المحاولة، أو ادخل بـPIN الجديد.' }
+  }
+  return { ok: true, code: 'ok', changed, tokenSaved, keptExistingToken: !!existingToken }
+}
+
+// التحقق وحده: لا كتابة تخزين عند النجاح (عدّادات الفشل والقفل
+// وحدهما يُكتبان عند رفض صريح/حالة فاسدة). الرمز يرجع في الذاكرة
+// لشاشة الإنشاء، وcommitPinSetup وحده يحفظه إن لزم.
+async function attemptPinRecovery({ rawToken, localStore, fetchImpl, httpBaseUrl, nowFn, timeoutMs, nonceFn }) {
+  if (pinRecoveryInFlight) return { ok: false, code: 'busy', message: 'جارٍ التحقق… انتظر.' }
+  const now = () => (typeof nowFn === 'function' ? nowFn() : Date.now())
+  const tokenError = recoveryTokenError(rawToken)
+  if (tokenError) return { ok: false, code: 'invalid', message: tokenError }
+  const token = rawToken.trim()
+  if (!probeLocalStorage(localStore)) {
+    return { ok: false, code: 'storage',
+      message: 'التخزين المحلي على هذا الجهاز لا يعمل قراءةً وكتابةً، فلا يمكن إتمام الاستعادة. فعّل تخزين الموقع ثم أعد المحاولة.' }
+  }
+  let remaining = recoveryLockoutRemainingMs(localStore, now())
+  if (remaining <= 0 && recoveryAttempts(localStore) >= PIN_RECOVERY_MAX_ATTEMPTS) {
+    try { localStore.setItem(PIN_RECOVERY_LOCKOUT_KEY, String(now() + PIN_RECOVERY_LOCKOUT_MS)) } catch { /* تجاهل */ }
+    try { localStore.setItem(PIN_RECOVERY_ATTEMPTS_KEY, '0') } catch { /* تجاهل */ }
+    remaining = PIN_RECOVERY_LOCKOUT_MS
+  }
+  if (remaining > 0) {
+    return { ok: false, code: 'locked', remainingMs: remaining,
+      message: `محاولات استعادة كثيرة. حاول بعد ${Math.ceil(remaining / 60000)} دقيقة.` }
+  }
+  const nonce = makeRecoveryNonce(nonceFn)
+  if (!nonce) {
+    return { ok: false, code: 'unavailable',
+      message: 'متصفح هذا الجهاز لا يوفر عشوائية آمنة للتحقق. جرّب متصفحاً محدّثاً.' }
+  }
+  pinRecoveryInFlight = true
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const limit = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PIN_RECOVERY_TIMEOUT_MS
+  let timer = null
+  try {
+    // مهلة حقيقية بمؤقت مستقل حتى بلا AbortController: نتيجة
+    // متأخرة بعد المهلة تُهمل ولا تنفّذ أي تغيير أو عدّ.
+    const operation = (async () => {
+      const res = await fetchImpl(`${httpBaseUrl}/bridge/auth-check?nonce=${encodeURIComponent(nonce)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        ...(controller ? { signal: controller.signal } : {}),
+      })
+      const status = res ? res.status : 0
+      if (status === 403) {
+        // 403 وحده لا يجزم أنه رمز جهاز (قد يكون WAF): الجسم يقرر.
+        let bodyText = null
+        try {
+          if (res && typeof res.text === 'function') bodyText = await res.text()
+          else if (res && typeof res.json === 'function') bodyText = JSON.stringify(await res.json())
+        } catch { bodyText = null }
+        return { status, bodyText }
+      }
+      if (status !== 200) {
+        try {
+          if (res && res.body && typeof res.body.cancel === 'function') {
+            const p = res.body.cancel()
+            if (p && typeof p.catch === 'function') p.catch(() => {})
+          }
+        } catch { /* الجسم لا يُقرأ في الفشل */ }
+        return { status, bodyText: null }
+      }
+      let bodyText = null
+      if (res && typeof res.text === 'function') bodyText = await res.text()
+      else if (res && typeof res.json === 'function') bodyText = JSON.stringify(await res.json())
+      return { status, bodyText }
+    })()
+    const outcome = await Promise.race([
+      operation.then((v) => ({ done: true, ...v }), () => ({ done: true, status: 0, bodyText: null })),
+      new Promise((resolve) => {
+        timer = setTimeout(() => {
+          try { if (controller) controller.abort() } catch { /* تجاهل */ }
+          resolve({ done: false, timeout: true })
+        }, limit)
+      }),
+    ])
+    if (!outcome.done) {
+      return { ok: false, code: 'timeout',
+        message: 'انتهت مهلة التحقق. لم يتغير شيء؛ تحقق من الإنترنت ثم أعد المحاولة.' }
+    }
+    const status = outcome.status
+    if (status === 200) {
+      let body = null
+      try {
+        if (typeof outcome.bodyText === 'string' && outcome.bodyText.length <= 1024) {
+          body = JSON.parse(outcome.bodyText)
+        }
+      } catch { body = null }
+      if (!body || typeof body !== 'object' || Array.isArray(body)
+        || body.ok !== true || body.role !== 'master' || body.nonce !== nonce) {
+        return { ok: false, code: 'unavailable',
+          message: 'رد الخادم لا يطابق طلب التحقق. لم يتغير شيء؛ أعد المحاولة لاحقاً.' }
+      }
+      return { ok: true, code: 'ok', token }
+    }
+    if (status === 401) {
+      const rec = recordPinRecoveryFailure(localStore, now())
+      return { ok: false, code: 'wrong', attemptsLeft: rec.attemptsLeft, remainingMs: rec.remainingMs,
+        message: rec.locked
+          ? `رمز الوكيل غير صحيح. قُفلت الاستعادة ${Math.ceil(rec.remainingMs / 60000)} دقائق.`
+          : 'رمز الوكيل غير صحيح.' }
+    }
+    if (status === 403) {
+      let err = null
+      try {
+        if (typeof outcome.bodyText === 'string' && outcome.bodyText.length <= 1024) {
+          err = JSON.parse(outcome.bodyText)?.error
+        }
+      } catch { err = null }
+      if (err !== 'master token required') {
+        return { ok: false, code: 'unavailable', message: 'تعذر التحقق من الخادم الآن. لم يتغير شيء؛ أعد المحاولة لاحقاً.' }
+      }
+      return { ok: false, code: 'device',
+        message: 'هذا رمز جهاز صحيح لكنه لا يملك صلاحية الاستعادة. أدخل رمز الوكيل الرئيسي (AGENT_TOKEN).' }
+    }
+    if (status === 429) {
+      return { ok: false, code: 'rate', message: 'طلبات كثيرة الآن. انتظر قليلاً ثم أعد المحاولة.' }
+    }
+    return { ok: false, code: 'unavailable', message: 'تعذر التحقق من الخادم الآن. لم يتغير شيء؛ أعد المحاولة لاحقاً.' }
+  } catch {
+    return { ok: false, code: 'unavailable', message: 'تعذر التحقق من الخادم الآن. لم يتغير شيء؛ تحقق من الإنترنت ثم أعد المحاولة.' }
+  } finally {
+    if (timer) clearTimeout(timer)
+    pinRecoveryInFlight = false
+  }
+}
+// PIN-RECOVERY-END
+
 const mdStyles = document.createElement('style')
 mdStyles.textContent = `
   :root, :root[data-theme="dark"] {
@@ -260,6 +666,9 @@ mdStyles.textContent = `
   .rouks-press { transition: transform .12s ease, background-color .12s ease, opacity .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   .rouks-press:active { transform: scale(.96); }
   .rouks-press:focus-visible, .rouks-sheet-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  /* حقول/أزرار شاشات PIN والاستعادة والإنشاء: مؤشر تركيز مرئي
+     للوحة المفاتيح يغلب outline:none المضمّن في أنماط الحقول. */
+  #auth-card input:focus-visible, #auth-card button:focus-visible { outline: 3px solid #38bdf8 !important; outline-offset: 2px; }
   .rouks-sheet-btn { display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; min-height:56px; padding:12px 14px; background:var(--rk-sheet-btn-bg); color:var(--rk-text); border:1px solid var(--rk-border); border-radius:14px; font-size:15px; font-weight:bold; cursor:pointer; text-align:right; font-family:system-ui,sans-serif; transition: transform .12s ease, background-color .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   .rouks-sheet-btn:active { transform: scale(.98); background:var(--rk-soft-bg); }
   .rouks-sheet-btn small { display:block; font-size:12px; font-weight:normal; color:var(--rk-muted); margin-top:2px; line-height:1.6; }
@@ -284,62 +693,68 @@ mdStyles.textContent = `
   #msg-context-menu .rk-menu-icon svg { width:22px; height:22px; }
   #msg-context-menu button[aria-pressed="true"] { font-weight:bold; }
   #msg-context-menu button[aria-pressed="true"] .rk-menu-icon { color:#f59e0b; }
-  .rk-logo { position:relative; overflow:hidden; transition:transform .25s ease, box-shadow .25s ease; }
-  .rk-logo img { width:100%; height:100%; display:block; object-fit:cover; transition:transform .3s ease, filter .3s ease; }
-  /* تفاعل المقنّع مع المحادثة: الحاوية والصورة معاً، بلا تشويه */
-  .rk-logo--typing { transform:scale(1.08) rotate(-3deg); box-shadow:0 0 0 4px rgba(34,211,238,.45), 0 0 18px rgba(34,211,238,.55); }
-  .rk-logo--typing img { transform:scale(1.14); filter:brightness(1.35) saturate(1.5); }
-  .rk-logo--send { animation:rk-logo-send .5s ease; box-shadow:0 0 0 4px rgba(34,211,238,.5), 0 0 20px rgba(34,211,238,.6); }
-  .rk-logo--send img { filter:brightness(1.4) saturate(1.6); }
-  .rk-logo--waiting { animation:rk-logo-wait 1.2s ease-in-out infinite; }
-  .rk-logo--waiting img { animation:rk-logo-breathe 1.2s ease-in-out infinite; }
-  .rk-logo--done { box-shadow:0 0 0 3px #16a34a, 0 0 18px rgba(22,163,74,.55); animation:rk-logo-done .55s ease; }
-  .rk-logo--done img { filter:brightness(1.3) saturate(1.4); }
-  .rk-logo--menu { transform:rotate(9deg) scale(1.07); box-shadow:0 0 0 4px rgba(34,211,238,.35); }
-  .rk-logo--menu img { transform:scale(1.08); filter:brightness(1.2); }
-  .rk-logo--copy { box-shadow:0 0 0 3px #16a34a, 0 0 16px rgba(22,163,74,.5); animation:rk-logo-pop .45s ease; }
-  .rk-logo--copy img { filter:brightness(1.3) saturate(1.4); }
-  .rk-logo--error { box-shadow:0 0 0 3px #dc2626, 0 0 16px rgba(220,38,38,.5); animation:rk-logo-shake .45s ease; }
-  .rk-logo--error img { filter:brightness(.85) saturate(1.3) hue-rotate(-18deg); }
-  @keyframes rk-logo-send { 0%{transform:scale(1)} 35%{transform:scale(1.18) translateY(-4px)} 70%{transform:scale(.96)} 100%{transform:scale(1)} }
-  @keyframes rk-logo-wait { 0%,100%{transform:scale(1); box-shadow:0 0 0 3px rgba(34,211,238,.25)} 50%{transform:scale(1.1); box-shadow:0 0 0 7px rgba(34,211,238,.4), 0 0 22px rgba(34,211,238,.55)} }
-  @keyframes rk-logo-breathe { 0%,100%{transform:scale(1.02); filter:brightness(1.05)} 50%{transform:scale(1.13); filter:brightness(1.45) saturate(1.6)} }
+  .rk-logo { position:relative; transition:transform .25s cubic-bezier(.2,1.6,.4,1); }
+  /* وجه Rouks الحي (تصحيح أحمد 2026-12-13): أيقونة ثابتة في الأعلى
+     داخل الترويسة الثابتة، عيون SVG تتحرك وترمش وتتفاعل — لا سحب
+     ولا إخفاء ولا توهج بديلاً عن العيون. */
+  .rk-face-btn { position:relative; width:64px; height:64px; flex:none; padding:0; border:none; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; border-radius:22px; }
+  .rk-face-btn:focus-visible { outline:3px solid rgba(56,189,248,.8); outline-offset:2px; }
+  .rk-face-btn:active .rk-logo { transform:scale(.9); }
+  .rk-face { display:block; width:64px; height:64px; }
+  .rk-pupil { transition:transform .18s cubic-bezier(.2,1.6,.4,1); }
+  .rk-pupil circle { transition:fill .2s ease; }
+  .rk-lid { transform:translateY(-26px); transition:transform .09s ease-in; }
+  .rk-face-btn.blink .rk-lid, .rk-face-btn[data-state="send"] .rk-lid { transform:translateY(0); }
+  .rk-face-btn.wink .rk-lid-l { transform:translateY(0); }
+  .rk-brow { transition:transform .25s cubic-bezier(.2,1.6,.4,1); }
+  .rk-mouth { opacity:0; transition:opacity .2s ease; }
+  .rk-mouth-smile { opacity:1; }
+  .rk-cheek { opacity:0; transition:opacity .25s ease; }
+  .rk-face-btn[data-state="typing"] .rk-brow { transform:translateY(-3px); }
+  .rk-face-btn[data-state="waiting"] .rk-pupil { animation:rk-eye-scan 1.6s ease-in-out infinite; }
+  .rk-face-btn[data-state="waiting"] .rk-brow-l { transform:translateY(-4px) rotate(-6deg); }
+  .rk-face-btn[data-state="waiting"] .rk-brow-r { transform:translateY(1px) rotate(4deg); }
+  .rk-face-btn[data-state="waiting"] .rk-mouth-smile { opacity:0; }
+  .rk-face-btn[data-state="waiting"] .rk-mouth-flat { opacity:1; }
+  @keyframes rk-eye-scan { 0%,100%{transform:translate(-4px,-3px)} 30%{transform:translate(4px,-4px)} 55%{transform:translate(4px,1px)} 80%{transform:translate(-3px,-5px)} }
+  .rk-face-btn[data-state="done"] .rk-lid, .rk-face-btn[data-state="copy"] .rk-lid { transform:translateY(-13px); }
+  .rk-face-btn[data-state="done"] .rk-cheek, .rk-face-btn[data-state="copy"] .rk-cheek { opacity:.75; }
+  .rk-face-btn[data-state="done"] .rk-mouth-smile, .rk-face-btn[data-state="copy"] .rk-mouth-smile { opacity:0; }
+  .rk-face-btn[data-state="done"] .rk-mouth-grin, .rk-face-btn[data-state="copy"] .rk-mouth-grin { opacity:1; }
+  .rk-face-btn[data-state="error"] .rk-pupil circle { fill:#dc2626; }
+  .rk-face-btn[data-state="error"] .rk-brow-l { transform:rotate(16deg) translateY(3px); }
+  .rk-face-btn[data-state="error"] .rk-brow-r { transform:rotate(-16deg) translateY(3px); }
+  .rk-face-btn[data-state="error"] .rk-mouth-smile { opacity:0; }
+  .rk-face-btn[data-state="error"] .rk-mouth-frown { opacity:1; }
+  .rk-face-btn[data-state="menu"] .rk-brow { transform:translateY(-2px); }
+  .rk-face-btn[data-state="media"] .rk-pupil { transform:scale(1.45); }
+  .rk-face-btn[data-state="media"] .rk-brow { transform:translateY(-5px); }
+  .rk-face-btn[data-state="media"] .rk-mouth-smile { opacity:0; }
+  .rk-face-btn[data-state="media"] .rk-mouth-o { opacity:1; }
+  .rk-logo--typing { transform:scale(1.06) rotate(-3deg); }
+  .rk-logo--send { animation:rk-logo-send .5s ease; }
+  .rk-logo--waiting { animation:rk-logo-wait 1.6s ease-in-out infinite; }
+  .rk-logo--done { animation:rk-logo-done .55s ease; }
+  .rk-logo--menu { transform:rotate(7deg) scale(1.05); }
+  .rk-logo--copy { animation:rk-logo-pop .45s ease; }
+  .rk-logo--error { animation:rk-logo-shake .45s ease; }
+  .rk-logo--media { animation:rk-logo-pop .45s ease; }
+  @keyframes rk-logo-send { 0%{transform:scale(1)} 35%{transform:scale(1.16) translateY(-4px)} 70%{transform:scale(.96)} 100%{transform:scale(1)} }
+  @keyframes rk-logo-wait { 0%,100%{transform:scale(1) rotate(-1.5deg)} 50%{transform:scale(1.05) rotate(1.5deg)} }
   @keyframes rk-logo-done { 0%{transform:translateY(0) scale(1)} 40%{transform:translateY(-8px) scale(1.12)} 75%{transform:translateY(1px) scale(.98)} 100%{transform:translateY(0) scale(1.05)} }
-  @keyframes rk-logo-pop { 0%{transform:scale(1)} 50%{transform:scale(1.18)} 100%{transform:scale(1)} }
+  @keyframes rk-logo-pop { 0%{transform:scale(1)} 50%{transform:scale(1.16)} 100%{transform:scale(1)} }
   @keyframes rk-logo-shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-5px) rotate(-2deg)} 45%{transform:translateX(5px) rotate(2deg)} 70%{transform:translateX(-3px)} }
-
-  /* أيقونة Rouks العائمة العملية (أمر أحمد 2026-12-13): تطفو فوق
-     المحادثة وترى دائماً، إجراءات سريعة وسحب والتصاق وشارة حالة.
-     حركات transform/opacity فقط — لا مكتبات ولا حلقات JS. */
-  .rk-float { position:fixed; z-index:25; width:58px; height:58px; padding:0; border:none; background:transparent; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; transition:transform .3s cubic-bezier(.2,1.6,.4,1); }
-  .rk-float:focus-visible { outline:3px solid rgba(56,189,248,.8); outline-offset:3px; border-radius:22px; }
-  .rk-float.dragging { cursor:grabbing; transition:none; }
-  .rk-float-bob { display:block; width:100%; height:100%; animation:rk-float-bob 3.6s ease-in-out infinite; transition:transform .15s ease; }
-  .rk-float:active .rk-float-bob { transform:scale(.92); }
-  @keyframes rk-float-bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
-  .rk-float-logo { display:block; width:100%; height:100%; border-radius:20px; background:#0a1626; border:1px solid rgba(56,189,248,.45); box-shadow:0 14px 34px rgba(2,12,27,.45), 0 0 0 1px rgba(255,255,255,.08) inset, 0 0 18px rgba(34,211,238,.28); backdrop-filter:blur(10px); }
-  .rk-float-logo img { border-radius:19px; }
-  .rk-logo--media { box-shadow:0 0 0 4px rgba(167,139,250,.45), 0 0 20px rgba(167,139,250,.55); animation:rk-logo-pop .45s ease; }
-  .rk-logo--media img { filter:brightness(1.35) saturate(1.5); }
-  .rk-float-ring { position:absolute; inset:-5px; border-radius:25px; border:3px solid transparent; pointer-events:none; opacity:0; transition:opacity .25s ease; }
-  .rk-float[data-state="waiting"] .rk-float-ring { opacity:1; border-top-color:#22d3ee; border-inline-end-color:rgba(34,211,238,.35); animation:rk-float-spin 1s linear infinite; }
-  .rk-float[data-state="done"] .rk-float-ring { opacity:1; border-color:rgba(34,197,94,.8); }
-  .rk-float[data-state="error"] .rk-float-ring { opacity:1; border-color:rgba(220,38,38,.85); }
-  @keyframes rk-float-spin { to { transform:rotate(360deg); } }
-  .rk-float-badge { position:absolute; top:-7px; inset-inline-start:-7px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:999px; background:#16a34a; color:#fff; font-size:11px; font-weight:bold; font-family:system-ui,sans-serif; display:none; align-items:center; justify-content:center; box-shadow:0 6px 16px rgba(22,163,74,.5); pointer-events:none; }
+  .rk-float-badge { position:absolute; top:-4px; inset-inline-start:-8px; min-width:24px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:999px; background:#16a34a; color:#fff; font-size:11px; font-weight:bold; font-family:system-ui,sans-serif; display:none; align-items:center; justify-content:center; box-shadow:0 6px 16px rgba(22,163,74,.5); pointer-events:none; z-index:2; }
   .rk-float-badge.show { display:flex; animation:rk-logo-pop .4s cubic-bezier(.2,1.6,.4,1); }
-  .rk-float-label { position:absolute; bottom:calc(100% + 10px); inset-inline-end:0; white-space:nowrap; background:var(--rk-toast-bg); color:var(--rk-toast-text); border:1px solid var(--rk-border); padding:6px 12px; border-radius:999px; font-size:12px; font-weight:bold; font-family:system-ui,sans-serif; box-shadow:0 10px 24px rgba(2,12,27,.35); opacity:0; transform:translateY(5px) scale(.95); transition:opacity .22s ease, transform .22s cubic-bezier(.2,1.6,.4,1); pointer-events:none; }
+  .rk-float-label { position:absolute; top:calc(100% + 4px); inset-inline-start:0; white-space:nowrap; background:var(--rk-toast-bg); color:var(--rk-toast-text); border:1px solid var(--rk-border); padding:5px 11px; border-radius:999px; font-size:12px; font-weight:bold; font-family:system-ui,sans-serif; box-shadow:0 10px 24px rgba(2,12,27,.35); opacity:0; transform:translateY(-4px) scale(.95); transition:opacity .22s ease, transform .22s cubic-bezier(.2,1.6,.4,1); pointer-events:none; z-index:2; }
   .rk-float-label.show { opacity:1; transform:translateY(0) scale(1); }
-  .rk-float-actions { position:fixed; z-index:26; width:min(248px,86vw); background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:22px; box-shadow:0 24px 56px rgba(2,12,27,.5); padding:8px; display:none; flex-direction:column; gap:2px; backdrop-filter:blur(16px); direction:rtl; font-family:system-ui,sans-serif; }
+  .rk-float-actions { position:fixed; z-index:26; top:calc(env(safe-area-inset-top, 0px) + 96px); inset-inline-start:12px; width:min(248px,86vw); background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:22px; box-shadow:0 24px 56px rgba(2,12,27,.5); padding:8px; display:none; flex-direction:column; gap:2px; backdrop-filter:blur(16px); direction:rtl; font-family:system-ui,sans-serif; }
   .rk-float-actions.open { display:flex; animation:rk-float-menu-in .28s cubic-bezier(.2,1.6,.4,1); }
-  @keyframes rk-float-menu-in { from{opacity:0; transform:translateY(10px) scale(.94)} to{opacity:1; transform:none} }
+  @keyframes rk-float-menu-in { from{opacity:0; transform:translateY(-10px) scale(.94)} to{opacity:1; transform:none} }
   .rk-float-actions button { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:9px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; font-weight:600; font-family:system-ui,sans-serif; border-radius:15px; cursor:pointer; text-align:start; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
   .rk-float-actions button:hover { background:rgba(56,189,248,.14); }
   .rk-float-actions button:active { background:rgba(56,189,248,.22); transform:scale(.985); }
   .rk-float-actions button:focus-visible { outline:3px solid rgba(56,189,248,.65); outline-offset:-3px; }
-  .rk-float-restore { position:fixed; z-index:25; inset-inline-end:0; bottom:calc(120px + env(safe-area-inset-bottom, 0px)); min-width:48px; min-height:48px; border:1px solid var(--rk-border); border-inline-end:none; border-radius:16px 0 0 16px; background:var(--rk-panel-bg); color:var(--rk-text); font-size:18px; cursor:pointer; display:none; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(2,12,27,.35); -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
-  .rk-float-restore.show { display:flex; }
-  .rk-float-restore:focus-visible { outline:3px solid rgba(56,189,248,.65); outline-offset:2px; }
   .rk-header-menu { position:absolute; top:calc(100% + 10px); inset-inline-end:0; min-width:214px; background:var(--rk-panel-bg); border:1px solid var(--rk-border); border-radius:20px; box-shadow:0 24px 56px rgba(2,12,27,.38); padding:8px; display:none; flex-direction:column; gap:2px; z-index:30; backdrop-filter:blur(14px); }
   .rk-header-menu.open { display:flex; animation:rk-logo-pop .22s ease; }
   .rk-header-menu button { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:9px 12px; border:none; background:transparent; color:var(--rk-text); font-size:15px; font-weight:600; font-family:system-ui,sans-serif; border-radius:14px; cursor:pointer; text-align:start; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .18s ease, transform .18s ease; }
@@ -364,17 +779,17 @@ mdStyles.textContent = `
     .rouks-press, .rouks-sheet-btn, .rouks-progress-bar, .rk-icon-btn, .rk-header-menu button, #msg-context-menu button { transition: none; }
     .rk-icon-btn:hover, .rk-icon-btn:active, .rk-header-menu button:active, #msg-context-menu button:active { transform: none; }
     .rouks-press:active, .rouks-sheet-btn:active { transform: none; }
-    .rouks-typing-dots::after, .rouks-rec-dot, .rk-logo, .rk-logo img { animation: none !important; transition: none !important; }
-    .rk-float, .rk-float-bob, .rk-float-ring, .rk-float-badge, .rk-float-label, .rk-float-actions, .rk-float-actions button { animation: none !important; transition: none !important; }
-    .rk-float[data-state="waiting"] .rk-float-ring { opacity:1; border-color:rgba(34,211,238,.8); }
+    .rouks-typing-dots::after, .rouks-rec-dot, .rk-logo, .rk-pupil, .rk-lid, .rk-brow, .rk-mouth, .rk-cheek { animation: none !important; transition: none !important; }
+    .rk-float-badge, .rk-float-label, .rk-float-actions, .rk-float-actions button { animation: none !important; transition: none !important; }
+    .rk-face-btn[data-state="waiting"] .rk-pupil { transform:translate(0,-3px); }
   }
 `
 document.head.appendChild(mdStyles)
 
 const style = {
   container: 'min-height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--rk-bg);color:var(--rk-text);font-family:system-ui,sans-serif;direction:rtl;margin:0;',
-  header: 'background:var(--rk-header-bg);color:var(--rk-header-text);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--rk-header-border);position:fixed;top:0;left:0;right:0;z-index:10;',
-  chatBox: 'flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;padding-top:84px;padding-bottom:96px;background:var(--rk-chat-bg);',
+  header: 'background:var(--rk-header-bg);color:var(--rk-header-text);padding:calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--rk-header-border);position:fixed;top:0;left:0;right:0;z-index:10;',
+  chatBox: 'flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;padding-top:calc(env(safe-area-inset-top, 0px) + 104px);padding-bottom:96px;background:var(--rk-chat-bg);',
   userBubble: 'background:var(--rk-user-bubble-bg);color:var(--rk-user-bubble-text);padding:13px 16px;border-radius:20px 20px 4px 20px;max-width:85%;align-self:flex-end;box-shadow:0 4px 12px rgba(37,99,235,.25);white-space:pre-wrap;overflow-wrap:anywhere;',
   aiBubble: 'background:var(--rk-ai-bubble-bg);color:var(--rk-ai-bubble-text);padding:16px 18px;border-radius:20px 20px 20px 4px;max-width:92%;align-self:flex-start;box-shadow:0 4px 14px rgba(15,23,42,.08);border:1px solid var(--rk-ai-bubble-border);overflow-wrap:anywhere;width:100%;',
   inputArea: 'position:fixed;bottom:0;left:0;right:0;background:var(--rk-input-area-bg);backdrop-filter:blur(8px);padding:12px;display:flex;gap:8px;border-top:1px solid var(--rk-border);align-items:center;',
@@ -457,7 +872,7 @@ function toggleTheme() {
 }
 try { applyTheme(localStorage.getItem(THEME_STORAGE_KEY)) } catch { applyTheme('dark') }
 
-function isValidPin(pin) { return /^[0-9]{4}$/.test(pin) }
+function isValidPin(pin) { return isValidPinDigits(pin) }
 
 function formatTime(ts) {
   try { return new Date(ts).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) } catch { return '' }
@@ -901,95 +1316,291 @@ function classifyCurrentQuestion(text) {
 }
 // SUPPLIED-CONTENT-END
 
+const AUTH_OUTER_STYLE = 'min-height:100vh;min-height:100dvh;box-sizing:border-box;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;'
+const AUTH_CARD_STYLE = 'background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;box-sizing:border-box;text-align:center;'
+const AUTH_INPUT_STYLE = 'width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid var(--rk-border);border-radius:12px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);'
+const AUTH_LABEL_STYLE = 'display:block;color:var(--rk-text);font-size:14px;font-weight:bold;margin:0 0 6px;text-align:right;'
+const AUTH_ERROR_STYLE = 'color:#b91c1c;font-size:14px;margin:8px 0 0;display:none;text-align:right;'
+const AUTH_STATUS_STYLE = 'color:var(--rk-muted);font-size:14px;margin:8px 0 0;display:none;text-align:right;'
+const AUTH_PRIMARY_STYLE = 'width:100%;min-height:48px;margin-top:16px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;'
+const AUTH_SECONDARY_STYLE = 'width:100%;min-height:48px;margin-top:12px;background:var(--rk-soft-bg);color:var(--rk-text);border:1px solid var(--rk-border);padding:12px;border-radius:12px;font-size:15px;cursor:pointer;'
+function focusAuthField(el) { try { el.focus() } catch { /* تجاهل */ } }
+// إعادة التركيز بعد محاولة فاشلة: تعطيل الحقل يفقد التركيز، فمن
+// يكتب بلوحة مفاتيح/قارئ شاشة لا يضيع مكانه. isConnected يمنع
+// تركيز عنصر أزالته إعادة رسم ناجحة.
+function refocusAuthField(el) {
+  try { if (el && el.isConnected && !el.disabled) { el.focus(); if (el.select) el.select() } } catch { /* تجاهل */ }
+}
+
 function renderLogin() {
   isAppUnlocked = false
   clearPinSession(sessionStorage) // القفل اليدوي (زر الخروج) يمسح جلسة التبويب
   app.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
-      <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
+    <div style="${AUTH_OUTER_STYLE}">
+      <div id="auth-card" aria-busy="false" style="${AUTH_CARD_STYLE}">
         <div style="width:64px;height:64px;margin:0 auto 12px;background:linear-gradient(135deg,#2563eb,#7c3aed);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:30px;font-weight:bold;">R</div>
         <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">Rouks</h1>
         <p style="color:var(--rk-muted);margin:0 0 24px;">أدخل رمز الدخول</p>
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid var(--rk-border);border-radius:12px;margin-bottom:16px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);">
-        <button id="login-btn" type="button" style="width:100%;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;">دخول</button>
-        <p id="error-msg" role="alert" style="color:#b91c1c;font-size:14px;margin-top:12px;display:none;"></p>
+        <label for="pin-input" style="${AUTH_LABEL_STYLE}">رمز الدخول PIN</label>
+        <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" aria-label="رمز الدخول PIN" aria-describedby="error-msg" maxlength="4" placeholder="••••" style="${AUTH_INPUT_STYLE}">
+        <p id="error-msg" role="alert" style="${AUTH_ERROR_STYLE}"></p>
+        <p id="login-status" role="status" aria-live="polite" style="${AUTH_STATUS_STYLE}"></p>
+        <button id="login-btn" type="button" style="${AUTH_PRIMARY_STYLE}">دخول</button>
+        <button id="forgot-pin-btn" type="button" style="${AUTH_SECONDARY_STYLE}">نسيت PIN؟</button>
         <p style="color:var(--rk-faint);font-size:11px;margin-top:16px;line-height:1.7;">رمز الدخول قفل واجهة ضد العبث العابر بالشاشة فقط — لا يشفر البيانات ولا يحمي رمز الوكيل إن وصل أحد إلى الجهاز أو المتصفح. حماية الخادم الحقيقية هي رمز الوكيل نفسه.</p>
       </div>
     </div>
   `
   document.getElementById('login-btn').addEventListener('click', handleLogin)
-  document.getElementById('pin-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); handleLogin() } })
+  document.getElementById('forgot-pin-btn').addEventListener('click', renderPinRecovery)
+  const pinInput = document.getElementById('pin-input')
+  pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); handleLogin() } })
+  focusAuthField(pinInput)
 }
 
-function renderSetup() {
+// شاشة استعادة PIN المنسي: التحقق برمز الوكيل الرئيسي عند الخادم
+// (attemptPinRecovery عبر /bridge/auth-check)؛ النجاح وحده ينقل
+// لإنشاء PIN جديد بوضع استعادة دون أي كتابة تخزين، والرمز
+// المتحقق منه في الذاكرة فقط حتى commit. لا نسخ/مشاركة للحقل.
+function renderPinRecovery() {
   isAppUnlocked = false
   clearPinSession(sessionStorage)
   app.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--rk-bg);font-family:system-ui;direction:rtl;">
-      <div style="background:var(--rk-panel-bg);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:400px;width:100%;text-align:center;">
-        <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">أهلاً بك</h1>
-        <p style="color:var(--rk-muted);margin:0 0 24px;">أنشئ رمز دخول من 4 أرقام</p>
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border:2px solid var(--rk-border);border-radius:12px;margin-bottom:16px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);">
-        <button id="setup-btn" type="button" style="width:100%;background:linear-gradient(135deg,#2563eb,#7c3aed);color:white;border:none;padding:14px;border-radius:12px;font-size:16px;cursor:pointer;font-weight:bold;">إنشاء وحفظ</button>
-        <p id="setup-error" role="alert" style="color:#b91c1c;font-size:14px;margin-top:12px;display:none;"></p>
+    <div style="${AUTH_OUTER_STYLE}">
+      <div id="auth-card" aria-busy="false" style="${AUTH_CARD_STYLE}">
+        <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">Rouks</h1>
+        <p style="color:var(--rk-muted);margin:0 0 24px;line-height:1.8;">أدخل رمز الوكيل الرئيسي (AGENT_TOKEN) نفسه المضبوط في Cloudflare — رمز الجهاز لا يصلح هنا. إن صحّ تنتقل لإنشاء PIN جديد، ولا يتغير PIN القديم ولا أي إعداد حتى تحفظ الجديد وتؤكده. رمز مخزّن على هذا الجهاز لن يُستبدل أبداً؛ وإن لم يوجد رمز مخزّن يُحفظ هذا عند إتمام إنشاء PIN فقط. محادثاتك وإعداداتك تبقى.</p>
+        <label for="recovery-token-input" style="${AUTH_LABEL_STYLE}">رمز الوكيل الرئيسي</label>
+        <input id="recovery-token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="رمز الوكيل الرئيسي" aria-describedby="recovery-error" maxlength="1024" placeholder="أدخل رمز الوكيل الرئيسي" style="width:100%;box-sizing:border-box;padding:12px;border:2px solid var(--rk-border);border-radius:12px;font-size:15px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);direction:ltr;text-align:left;">
+        <p id="recovery-error" role="alert" style="${AUTH_ERROR_STYLE}"></p>
+        <p id="recovery-status" role="status" aria-live="polite" style="${AUTH_STATUS_STYLE}"></p>
+        <button id="recovery-btn" type="button" style="${AUTH_PRIMARY_STYLE}">تحقق وأعد ضبط PIN</button>
+        <button id="recovery-back-btn" type="button" style="${AUTH_SECONDARY_STYLE}">رجوع إلى شاشة PIN</button>
       </div>
     </div>
   `
+  const card = document.getElementById('auth-card')
+  const tokenInput = document.getElementById('recovery-token-input')
+  const recoveryBtn = document.getElementById('recovery-btn')
+  const backBtn = document.getElementById('recovery-back-btn')
+  const errMsg = document.getElementById('recovery-error')
+  const statusMsg = document.getElementById('recovery-status')
+  async function doRecover() {
+    if (recoveryBtn.disabled) return
+    recoveryBtn.disabled = true; backBtn.disabled = true; tokenInput.disabled = true
+    card.setAttribute('aria-busy', 'true')
+    errMsg.style.display = 'none'
+    statusMsg.textContent = 'جارٍ التحقق من رمز الوكيل عند الخادم…'
+    statusMsg.style.display = 'block'
+    try {
+      const result = await attemptPinRecovery({
+        rawToken: tokenInput.value,
+        localStore: localStorage,
+        fetchImpl: (...args) => fetch(...args),
+        httpBaseUrl: httpBase,
+      })
+      if (result.ok) { tokenInput.value = ''; renderSetup({ recoveryToken: result.token, verifiedAt: Date.now() }); return }
+      errMsg.textContent = result.message || 'تعذر التحقق الآن. لم يتغير شيء.'
+      errMsg.style.display = 'block'
+    } catch {
+      errMsg.textContent = 'تعذر التحقق الآن. لم يتغير شيء.'
+      errMsg.style.display = 'block'
+    } finally {
+      statusMsg.style.display = 'none'
+      card.setAttribute('aria-busy', 'false')
+      recoveryBtn.disabled = false; backBtn.disabled = false; tokenInput.disabled = false
+      refocusAuthField(tokenInput)
+    }
+  }
+  recoveryBtn.addEventListener('click', doRecover)
+  backBtn.addEventListener('click', () => { tokenInput.value = ''; renderLogin() })
+  tokenInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doRecover() } })
+  focusAuthField(tokenInput)
+}
+
+// إنشاء PIN: أول مرة أو وضع استعادة (recoveryToken في الذاكرة
+// فقط). لا كتابة إلا في commitPinSetup بعد تأكيد متطابق وتجزئة
+// ناجحة؛ ترك شاشة الاستعادة يبقي PIN القديم كما هو.
+function renderSetup(options = {}) {
+  isAppUnlocked = false
+  clearPinSession(sessionStorage)
+  const recoveryToken = options && typeof options.recoveryToken === 'string' && options.recoveryToken
+    ? options.recoveryToken : null
+  const verifiedAt = recoveryToken && Number.isFinite(options.verifiedAt) ? options.verifiedAt : 0
+  app.innerHTML = `
+    <div style="${AUTH_OUTER_STYLE}">
+      <div id="auth-card" aria-busy="false" style="${AUTH_CARD_STYLE}">
+        <h1 style="color:var(--rk-text);font-size:28px;margin:0 0 8px;">أهلاً بك</h1>
+        <p style="color:var(--rk-muted);margin:0 0 24px;line-height:1.8;">${recoveryToken
+          ? 'صحّ رمز الوكيل. أنشئ PIN جديداً من 4 أرقام وأكّده خلال 5 دقائق؛ لا يتغير PIN القديم ولا أي إعداد حتى تضغط «إنشاء وحفظ»، وعندها يُحفظ رمز الوكيل على هذا الجهاز إن لم يوجد رمز مخزّن، والمخزّن لا يُستبدل. ترك هذه الشاشة يبقي كل شيء كما هو.'
+          : 'أنشئ رمز دخول من 4 أرقام وأكّده'}</p>
+        <label for="pin-input" style="${AUTH_LABEL_STYLE}">PIN الجديد</label>
+        <input id="pin-input" type="password" inputmode="numeric" autocomplete="new-password" aria-label="PIN الجديد" aria-describedby="setup-error" maxlength="4" placeholder="••••" style="${AUTH_INPUT_STYLE}">
+        <label for="pin-confirm-input" style="${AUTH_LABEL_STYLE};margin-top:16px;">تأكيد PIN الجديد</label>
+        <input id="pin-confirm-input" type="password" inputmode="numeric" autocomplete="new-password" aria-label="تأكيد PIN الجديد" aria-describedby="setup-error" maxlength="4" placeholder="••••" style="${AUTH_INPUT_STYLE}">
+        <p id="setup-error" role="alert" style="${AUTH_ERROR_STYLE}"></p>
+        <p id="setup-status" role="status" aria-live="polite" style="${AUTH_STATUS_STYLE}"></p>
+        <button id="setup-btn" type="button" style="${AUTH_PRIMARY_STYLE}">إنشاء وحفظ</button>
+        ${recoveryToken ? `<button id="setup-cancel-btn" type="button" style="${AUTH_SECONDARY_STYLE}">إلغاء والعودة إلى شاشة PIN</button>` : ''}
+      </div>
+    </div>
+  `
+  const card = document.getElementById('auth-card')
   const pinInput = document.getElementById('pin-input')
+  const confirmInput = document.getElementById('pin-confirm-input')
   const setupBtn = document.getElementById('setup-btn')
+  const cancelBtn = document.getElementById('setup-cancel-btn')
   const setupError = document.getElementById('setup-error')
+  const statusMsg = document.getElementById('setup-status')
 
   async function doSetup() {
-    const pin = pinInput.value
-    if (!isValidPin(pin)) { setupError.textContent = 'يجب إدخال 4 أرقام'; setupError.style.display = 'block'; return }
-    setupBtn.disabled = true; setupError.style.display = 'none'
+    if (setupInFlight) return
+    const checked = validateNewPin(pinInput.value, confirmInput.value)
+    if (!checked.ok) {
+      setupError.textContent = checked.message
+      setupError.style.display = 'block'
+      return
+    }
+    // حالة «التحقق ناجح» تنتهي بعد 5 دقائق: من يلتقط هاتفاً متروكاً
+    // على شاشة الإنشاء لا يكتب PIN جديداً بلا رمز.
+    if (recoveryToken && Date.now() - verifiedAt > 5 * 60000) {
+      setupError.textContent = 'انتهت مهلة التحقق (5 دقائق). ارجع وأعد التحقق برمز الوكيل.'
+      setupError.style.display = 'block'
+      return
+    }
+    setupInFlight = true
+    setupBtn.disabled = true; pinInput.disabled = true; confirmInput.disabled = true
+    if (cancelBtn) cancelBtn.disabled = true
+    card.setAttribute('aria-busy', 'true')
+    setupError.style.display = 'none'
+    statusMsg.textContent = 'جارٍ حفظ PIN الجديد…'
+    statusMsg.style.display = 'block'
     try {
-      const hashed = await hashPin(pin)
-      localStorage.setItem('rouks_pin_hash', hashed)
-      localStorage.removeItem('login_attempts'); localStorage.removeItem('lockout_until')
-      await renderChat()
-    } catch (err) { setupError.textContent = 'تعذر حفظ الرمز.'; setupError.style.display = 'block'; } finally { setupBtn.disabled = false }
+      let committed = null
+      try {
+        const hashed = await hashPin(checked.pin)
+        committed = commitPinSetup({
+          localStore: localStorage,
+          sessionStore: sessionStorage,
+          newPinHash: hashed,
+          verifiedToken: recoveryToken,
+        })
+      } catch {
+        setupError.textContent = 'تعذر حفظ PIN الجديد؛ لم يُؤكَّد أي تغيير. أعد المحاولة.'
+        setupError.style.display = 'block'
+        return
+      }
+      if (!committed.ok) {
+        setupError.textContent = committed.message
+        setupError.style.display = 'block'
+        return
+      }
+      // commit نجح وPIN الجديد محفوظ فعلاً: فشل فتح الدردشة بعده
+      // لا يُقال عنه «لم يتغير شيء» أبداً.
+      try {
+        await renderChat()
+      } catch {
+        setupError.textContent = 'حُفظ PIN الجديد فعلاً، لكن تعذر فتح الدردشة الآن. أعد تحميل الصفحة وأدخل PIN الجديد.'
+        setupError.style.display = 'block'
+      }
+    } finally {
+      setupInFlight = false
+      statusMsg.style.display = 'none'
+      card.setAttribute('aria-busy', 'false')
+      setupBtn.disabled = false; pinInput.disabled = false; confirmInput.disabled = false
+      if (cancelBtn) cancelBtn.disabled = false
+      refocusAuthField(pinInput)
+    }
   }
   setupBtn.addEventListener('click', doSetup)
-  pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSetup() } })
+  pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmInput.focus() } })
+  confirmInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSetup() } })
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { if (!setupInFlight) renderLogin() })
+  focusAuthField(pinInput)
 }
 
 async function handleLogin() {
+  if (loginInFlight) return
   const pinInput = document.getElementById('pin-input')
   const loginBtn = document.getElementById('login-btn')
+  const forgotBtn = document.getElementById('forgot-pin-btn')
   const errMsg = document.getElementById('error-msg')
-  const pin = pinInput.value
-  const storedHash = localStorage.getItem('rouks_pin_hash')
-  if (!storedHash) return renderSetup()
-
-  const lockoutUntil = parseInt(localStorage.getItem('lockout_until') || '0', 10)
-  if (Date.now() < lockoutUntil) {
-    const mins = Math.ceil((lockoutUntil - Date.now()) / 60000)
-    errMsg.textContent = `محظور مؤقتاً. حاول بعد ${mins} دقيقة.`; errMsg.style.display = 'block'; return
+  const statusMsg = document.getElementById('login-status')
+  const card = document.getElementById('auth-card')
+  if (!pinInput || !loginBtn || !errMsg) return
+  const pin = normalizePinDigits(pinInput.value)
+  let storedHash = null
+  try { storedHash = localStorage.getItem('rouks_pin_hash') } catch {
+    errMsg.textContent = 'تعذر قراءة التخزين المحلي على هذا الجهاز. فعّل تخزين الموقع ثم أعد المحاولة.'
+    errMsg.style.display = 'block'
+    return
   }
-  if (!isValidPin(pin)) { errMsg.textContent = 'أدخل 4 أرقام.'; errMsg.style.display = 'block'; return }
-
-  loginBtn.disabled = true; errMsg.style.display = 'none'
+  if (!storedHash) return renderSetup()
+  const gate = readLoginGate(localStorage, Date.now())
+  if (gate.blocked) {
+    errMsg.textContent = gate.message
+    errMsg.style.display = 'block'
+    return
+  }
+  if (!/^[0-9]{4}$/.test(pin)) {
+    errMsg.textContent = 'أدخل 4 أرقام.'
+    errMsg.style.display = 'block'
+    return
+  }
+  loginInFlight = true
+  loginBtn.disabled = true; pinInput.disabled = true
+  if (forgotBtn) forgotBtn.disabled = true
+  if (card) card.setAttribute('aria-busy', 'true')
+  errMsg.style.display = 'none'
+  if (statusMsg) { statusMsg.textContent = 'جارٍ التحقق من PIN…'; statusMsg.style.display = 'block' }
   try {
-    if (await verifyPin(pin, storedHash)) {
-      localStorage.removeItem('login_attempts'); localStorage.removeItem('lockout_until')
-      // ترقية تجزئة قديمة (SHA-256 بلا ملح) إلى PBKDF2 بملح عند أول دخول (F-08).
+    const verified = await verifyPin(pin, storedHash)
+    // إعادة فحص التجزئة بعد الانتظار: تغيّرها في تبويب آخر أثناء
+    // التحقق يبطل هذه المحاولة كلها — لا فتح ولا عدّ على الجديد.
+    let currentHash = null
+    try { currentHash = localStorage.getItem('rouks_pin_hash') } catch { currentHash = null }
+    if (currentHash !== storedHash) {
+      errMsg.textContent = 'تغيّر PIN في تبويب آخر أثناء التحقق. أعد إدخال PIN الحالي.'
+      errMsg.style.display = 'block'
+      return
+    }
+    if (verified) {
+      try {
+        localStorage.removeItem('login_attempts')
+        localStorage.removeItem('lockout_until')
+      } catch { /* الدخول الصحيح لا يُقفل بعطل مسح عدّادات */ }
+      // ترقية تجزئة قديمة (SHA-256 بلا ملح) إلى PBKDF2 بملح عند أول
+      // دخول (F-08)، مع إعادة فحص قبل الكتابة حتى لا تُدهس تجزئة
+      // أحدث كتبها تبويب آخر أثناء التجزئة.
       if (!storedHash.startsWith('pbkdf2$')) {
-        try { localStorage.setItem('rouks_pin_hash', await hashPin(pin)) } catch { /* يبقى القديم */ }
+        try {
+          const upgraded = await hashPin(pin)
+          if (localStorage.getItem('rouks_pin_hash') === storedHash) {
+            localStorage.setItem('rouks_pin_hash', upgraded)
+          } else {
+            errMsg.textContent = 'تغيّر PIN في تبويب آخر أثناء التحقق. أعد إدخال PIN الحالي.'
+            errMsg.style.display = 'block'
+            return
+          }
+        } catch { /* يبقى القديم ويعمل */ }
       }
       await renderChat()
     } else {
-      let attempts = parseInt(localStorage.getItem('login_attempts') || '0', 10) + 1
-      if (attempts >= 5) {
-        localStorage.setItem('lockout_until', String(Date.now() + 5 * 60000)); localStorage.setItem('login_attempts', '0')
-        errMsg.textContent = '5 محاولات خاطئة. مقفل 5 دقائق.'
-      } else {
-        localStorage.setItem('login_attempts', String(attempts))
-        errMsg.textContent = `خطأ. باقي ${5 - attempts} محاولات.`
-      }
+      const rec = recordLoginFailure(localStorage, Date.now())
+      errMsg.textContent = rec.message
       errMsg.style.display = 'block'
     }
-  } catch { errMsg.textContent = 'خطأ في التحقق.'; errMsg.style.display = 'block'; } finally { loginBtn.disabled = false }
+  } catch {
+    errMsg.textContent = 'خطأ في التحقق.'
+    errMsg.style.display = 'block'
+  } finally {
+    loginInFlight = false
+    if (statusMsg) statusMsg.style.display = 'none'
+    if (card) card.setAttribute('aria-busy', 'false')
+    loginBtn.disabled = false; pinInput.disabled = false
+    if (forgotBtn) forgotBtn.disabled = false
+    refocusAuthField(pinInput)
+  }
 }
 
 async function saveMessage(role, content) {
@@ -1023,7 +1634,35 @@ async function renderChat() {
     <div style="${style.container}">
       <header style="${style.header}">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div id="rk-logo" class="rk-logo" role="img" aria-label="شعار Rouks" style="width:46px;height:46px;background:#0a1626;border-radius:16px;flex:none;"><img src="/icon.svg" alt="" aria-hidden="true"></div>
+          <button id="rk-float" type="button" class="rk-face-btn" data-state="" aria-label="وجه Rouks — إجراءات سريعة" aria-haspopup="menu" aria-expanded="false" title="Rouks: إجراءات سريعة">
+            <span id="rk-logo" class="rk-logo" aria-hidden="true"><svg class="rk-face" viewBox="0 0 100 100" aria-hidden="true">
+              <defs>
+                <clipPath id="rk-eye-clip-l"><ellipse cx="35" cy="47" rx="11" ry="12"/></clipPath>
+                <clipPath id="rk-eye-clip-r"><ellipse cx="65" cy="47" rx="11" ry="12"/></clipPath>
+              </defs>
+              <path d="M50 4C26 4 12 24 12 48c0 10 3 20 8 28l6-8c-3-6-4-13-4-20 0-17 12-30 28-30s28 13 28 30c0 7-1 14-4 20l6 8c5-8 8-18 8-28C88 24 74 4 50 4z" fill="#0a1626"/>
+              <path d="M22 48c0-17 12-30 28-30s28 13 28 30c0 22-13 40-28 40S22 70 22 48z" fill="#f2c79b"/>
+              <path d="M22 44c4-16 15-26 28-26s24 10 28 26c-8-7-17-10-28-10s-20 3-28 10z" fill="#123a5e"/>
+              <path d="M50 18v10M38 22l4 8M62 22l-4 8" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <ellipse cx="35" cy="47" rx="11" ry="12" fill="#ffffff"/>
+              <ellipse cx="65" cy="47" rx="11" ry="12" fill="#ffffff"/>
+              <g class="rk-pupil rk-pupil-l"><circle cx="35" cy="47" r="5.2" fill="#0e7490"/><circle cx="36.8" cy="45.2" r="1.7" fill="#ffffff"/></g>
+              <g class="rk-pupil rk-pupil-r"><circle cx="65" cy="47" r="5.2" fill="#0e7490"/><circle cx="66.8" cy="45.2" r="1.7" fill="#ffffff"/></g>
+              <g clip-path="url(#rk-eye-clip-l)"><rect class="rk-lid rk-lid-l" x="22" y="33" width="26" height="26" fill="#e8b07e"/></g>
+              <g clip-path="url(#rk-eye-clip-r)"><rect class="rk-lid rk-lid-r" x="52" y="33" width="26" height="26" fill="#e8b07e"/></g>
+              <path class="rk-brow rk-brow-l" d="M25 32q10-5 20-1" stroke="#123a5e" stroke-width="3.4" stroke-linecap="round" fill="none" style="transform-origin:35px 31px"/>
+              <path class="rk-brow rk-brow-r" d="M55 31q10-4 20 1" stroke="#123a5e" stroke-width="3.4" stroke-linecap="round" fill="none" style="transform-origin:65px 31px"/>
+              <ellipse class="rk-cheek" cx="27" cy="64" rx="6" ry="3.6" fill="#f59e0b"/>
+              <ellipse class="rk-cheek" cx="73" cy="64" rx="6" ry="3.6" fill="#f59e0b"/>
+              <path class="rk-mouth rk-mouth-smile" d="M40 70q10 7 20 0" stroke="#7c3f16" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+              <path class="rk-mouth rk-mouth-grin" d="M38 69q12 12 24 0q-3 9-12 9t-12-9z" fill="#7c3f16"/>
+              <path class="rk-mouth rk-mouth-flat" d="M42 72h16" stroke="#7c3f16" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+              <path class="rk-mouth rk-mouth-frown" d="M40 76q10-7 20 0" stroke="#7c3f16" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+              <ellipse class="rk-mouth rk-mouth-o" cx="50" cy="73" rx="5" ry="6.5" fill="#7c3f16"/>
+            </svg></span>
+            <span id="rk-float-badge" class="rk-float-badge" aria-hidden="true">جديد</span>
+            <span id="rk-float-label" class="rk-float-label" role="status" aria-live="polite"></span>
+          </button>
           <div>
             <h1 style="margin:0;font-size:18px;">Rouks AI</h1>
             <div style="font-size:12px;opacity:.85;display:flex;align-items:center;gap:6px;"><span class="rk-status-dot" aria-hidden="true"></span>متصل، جاهز لخدمتك</div>
@@ -1063,21 +1702,13 @@ async function renderChat() {
         <button id="send-btn" type="button" class="rouks-touch rouks-press" aria-label="إرسال" style="${style.sendBtn}">➤</button>
       </div>
 
-      <button id="rk-float" type="button" class="rk-float" data-state="" aria-label="أيقونة Rouks العائمة — إجراءات سريعة" aria-haspopup="menu" aria-expanded="false" title="Rouks: إجراءات سريعة (اسحب للتحريك، ضغط مطوّل للإخفاء)">
-        <span class="rk-float-bob"><span id="rk-float-logo" class="rk-logo rk-float-logo" aria-hidden="true"><img src="/icon.svg" alt="" aria-hidden="true" draggable="false"></span></span>
-        <span class="rk-float-ring" aria-hidden="true"></span>
-        <span id="rk-float-badge" class="rk-float-badge" aria-hidden="true">جديد</span>
-        <span id="rk-float-label" class="rk-float-label" role="status" aria-live="polite"></span>
-      </button>
       <div id="rk-float-actions" class="rk-float-actions" role="menu" aria-label="إجراءات Rouks السريعة">
         <button type="button" role="menuitem" data-float-action="bottom"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span>آخر رسالة</span></button>
         <button type="button" role="menuitem" data-float-action="ideas"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg></span><span>قائمة أفكاري</span></button>
         <button type="button" role="menuitem" data-float-action="media"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 12.5-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8L13 5a3.7 3.7 0 0 1 5.2 5.2l-8.2 8.2a1.85 1.85 0 0 1-2.6-2.6L14 9.2"/></svg></span><span>الوسائط</span></button>
         <button type="button" role="menuitem" data-float-action="settings"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span><span>الإعدادات</span></button>
         <button type="button" role="menuitem" data-float-action="new"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>محادثة جديدة</span></button>
-        <button type="button" role="menuitem" data-float-action="hide"><span class="rk-hmenu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c7 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.7M6.6 6.9C3.6 8.8 2 12 2 12s3 7 10 7c1.5 0 2.9-.3 4.1-.9"/></svg></span><span>إخفاء الأيقونة</span></button>
       </div>
-      <button id="rk-float-restore" type="button" class="rk-float-restore" aria-label="إظهار أيقونة Rouks العائمة" title="إظهار أيقونة Rouks">◐</button>
       <div id="media-sheet" class="rouks-overlay" role="dialog" aria-modal="true" aria-label="اختيار وسائط" style="display:none;">
         <div class="rouks-panel">
           <h2 style="color:var(--rk-text);font-size:18px;margin:0 0 4px;">الوسائط</h2>
@@ -1187,13 +1818,16 @@ async function renderChat() {
   // المحادثة دائماً بعد فتح PIN، وتتفاعل مع الرسائل فعلياً.
   const rkLogo = document.getElementById('rk-logo')
   const rkFloat = document.getElementById('rk-float')
-  const rkFloatLogo = document.getElementById('rk-float-logo')
   const rkFloatBadge = document.getElementById('rk-float-badge')
   const rkFloatLabel = document.getElementById('rk-float-label')
   const rkFloatActions = document.getElementById('rk-float-actions')
-  const rkFloatRestore = document.getElementById('rk-float-restore')
+  // تنظيف بقايا النسخة العائمة المرفوضة: لا موضع محفوظ ولا إخفاء
+  try { localStorage.removeItem('rouks_float_pos'); localStorage.removeItem('rouks_float_hidden') } catch { /* تجاهل */ }
+  const rkReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const rkPupils = rkFloat ? rkFloat.querySelectorAll('.rk-pupil') : []
   let rkLogoTimer = null
   let rkFloatLabelTimer = null
+  let rkFaceState = ''
   const setFloatLabel = (text, holdMs = 1600) => {
     if (!rkFloatLabel) return
     clearTimeout(rkFloatLabelTimer)
@@ -1202,50 +1836,77 @@ async function renderChat() {
     rkFloatLabel.classList.add('show')
     if (holdMs > 0) rkFloatLabelTimer = setTimeout(() => rkFloatLabel.classList.remove('show'), holdMs)
   }
+  // نظرة الحدقتين: هدف + انزلاق ناعم بـrAF عند الحاجة فقط
+  let gazeTarget = { x: 0, y: 0 }, gazeNow = { x: 0, y: 0 }, gazeRaf = 0
+  const gazeStep = () => {
+    gazeRaf = 0
+    gazeNow.x += (gazeTarget.x - gazeNow.x) * 0.35
+    gazeNow.y += (gazeTarget.y - gazeNow.y) * 0.35
+    const t = `translate(${gazeNow.x.toFixed(2)}px, ${gazeNow.y.toFixed(2)}px)`
+    rkPupils.forEach((p) => { p.style.transform = t })
+    if (Math.abs(gazeTarget.x - gazeNow.x) > 0.05 || Math.abs(gazeTarget.y - gazeNow.y) > 0.05) {
+      gazeRaf = requestAnimationFrame(gazeStep)
+    }
+  }
+  const lookAt = (x, y) => {
+    if (rkReducedMotion || rkFaceState === 'waiting' || rkFaceState === 'media') return
+    gazeTarget = { x: Math.max(-4.5, Math.min(4.5, x)), y: Math.max(-4, Math.min(4.5, y)) }
+    if (!gazeRaf) gazeRaf = requestAnimationFrame(gazeStep)
+  }
+  const blinkFace = (wink = false) => {
+    if (!rkFloat || rkReducedMotion) return
+    rkFloat.classList.add(wink ? 'wink' : 'blink')
+    setTimeout(() => rkFloat.classList.remove('wink', 'blink'), wink ? 260 : 150)
+  }
+  if (rkFloat && !rkReducedMotion) {
+    // رمش دوري طبيعي + نظرات خمول خفيفة
+    const blinkLoop = () => { blinkFace(); setTimeout(blinkLoop, 2400 + Math.random() * 2800) }
+    setTimeout(blinkLoop, 1600)
+    const idleLoop = () => {
+      if (!rkFaceState) lookAt((Math.random() * 7 - 3.5), (Math.random() * 4 - 2))
+      setTimeout(idleLoop, 2800 + Math.random() * 2400)
+    }
+    setTimeout(idleLoop, 2200)
+    // الحدقتان تتبعان لمس/مؤشر المستخدم (مخفف بـrAF)
+    let pointerRaf = 0
+    document.addEventListener('pointermove', (e) => {
+      if (pointerRaf) return
+      pointerRaf = requestAnimationFrame(() => {
+        pointerRaf = 0
+        const r = rkFloat.getBoundingClientRect()
+        const dx = e.clientX - (r.left + r.width / 2)
+        const dy = e.clientY - (r.top + r.height / 2)
+        const d = Math.max(60, Math.hypot(dx, dy))
+        lookAt(dx / d * 4.5, dy / d * 4)
+      })
+    }, { passive: true })
+    document.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0]
+      if (!t) return
+      const r = rkFloat.getBoundingClientRect()
+      lookAt((t.clientX - (r.left + 32)) / 40, (t.clientY - (r.top + 32)) / 60)
+    }, { passive: true })
+  }
   const setLogoState = (state, holdMs = 900, label = '') => {
-    const cls = 'rk-logo' + (state ? ' rk-logo--' + state : '')
-    if (rkLogo) rkLogo.className = cls
-    if (rkFloatLogo) rkFloatLogo.className = cls + ' rk-float-logo'
+    rkFaceState = state || ''
+    if (rkLogo) rkLogo.className = 'rk-logo' + (state ? ' rk-logo--' + state : '')
     if (rkFloat) {
       rkFloat.dataset.state = state || ''
       rkFloat.setAttribute('aria-label',
-        'أيقونة Rouks العائمة — إجراءات سريعة' + (label ? ' — الحالة: ' + label : ''))
+        'وجه Rouks — إجراءات سريعة' + (label ? ' — الحالة: ' + label : ''))
     }
+    // تعبير النظرة لكل حالة حقيقية
+    if (state === 'typing') lookAt(0, 4.5)
+    else if (state === 'menu') lookAt(4.5, 0)
+    else if (state === 'done' || state === 'copy') { lookAt(0, -2); if (state === 'copy') blinkFace(true) }
+    else if (state === 'error') lookAt(0, 2)
+    else if (!state) lookAt(0, 0)
     if (label) setFloatLabel(label, state === 'waiting' ? 0 : 1600)
     else if (!state) setFloatLabel('')
     clearTimeout(rkLogoTimer)
     if (state && state !== 'waiting' && holdMs > 0) {
       rkLogoTimer = setTimeout(() => setLogoState('', 0), holdMs)
     }
-  }
-  // ----- الأيقونة العائمة: موضع/سحب/التصاق/حفظ/إخفاء/إجراءات -----
-  const FLOAT_SIZE = 58
-  const floatClampTop = (top) => Math.max(76, Math.min(top, window.innerHeight - FLOAT_SIZE - 92))
-  const floatEdgeLeft = (side) => side === 'left' ? 12 : Math.max(12, window.innerWidth - FLOAT_SIZE - 12)
-  let floatSide = 'left'
-  const placeFloat = (side, topRatio, snap) => {
-    if (!rkFloat) return
-    floatSide = side === 'right' ? 'right' : 'left'
-    const top = floatClampTop(Math.round((Number(topRatio) || 0.72) * window.innerHeight))
-    rkFloat.style.left = floatEdgeLeft(floatSide) + 'px'
-    rkFloat.style.top = top + 'px'
-    rkFloat.style.right = 'auto'; rkFloat.style.bottom = 'auto'
-  }
-  const saveFloatPos = () => {
-    try {
-      const top = rkFloat ? parseFloat(rkFloat.style.top) || 0 : 0
-      localStorage.setItem('rouks_float_pos', JSON.stringify({
-        side: floatSide, topRatio: window.innerHeight ? top / window.innerHeight : 0.72,
-      }))
-    } catch { /* التخزين معطل: الموضع لهذه الجلسة فقط */ }
-  }
-  const loadFloatPos = () => {
-    try {
-      const raw = JSON.parse(localStorage.getItem('rouks_float_pos') || 'null')
-      if (raw && (raw.side === 'left' || raw.side === 'right')
-        && Number.isFinite(raw.topRatio)) return raw
-    } catch { /* قيمة فاسدة: الافتراضي */ }
-    return { side: 'left', topRatio: 0.72 }
   }
   const closeFloatActions = () => {
     if (!rkFloatActions) return
@@ -1254,87 +1915,15 @@ async function renderChat() {
   }
   const openFloatActions = () => {
     if (!rkFloatActions || !rkFloat) return
-    const r = rkFloat.getBoundingClientRect()
     rkFloatActions.classList.add('open')
-    const w = Math.min(248, window.innerWidth * 0.86)
-    const h = rkFloatActions.offsetHeight || 330
-    let left = floatSide === 'left' ? r.left : r.right - w
-    left = Math.max(10, Math.min(left, window.innerWidth - w - 10))
-    let top = r.top - h - 12
-    if (top < 76) top = Math.min(r.bottom + 12, window.innerHeight - h - 92)
-    rkFloatActions.style.left = left + 'px'
-    rkFloatActions.style.top = Math.max(76, top) + 'px'
     rkFloat.setAttribute('aria-expanded', 'true')
-    setLogoState('menu', 700)
-  }
-  const setFloatHidden = (hidden) => {
-    if (rkFloat) rkFloat.style.display = hidden ? 'none' : ''
-    if (rkFloatRestore) rkFloatRestore.classList.toggle('show', !!hidden)
-    if (hidden) closeFloatActions()
-    try { localStorage.setItem('rouks_float_hidden', hidden ? '1' : '0') } catch { /* تجاهل */ }
+    setLogoState('menu', 900)
   }
   if (rkFloat) {
-    const savedPos = loadFloatPos()
-    placeFloat(savedPos.side, savedPos.topRatio, false)
-    try { if (localStorage.getItem('rouks_float_hidden') === '1') setFloatHidden(true) } catch { /* تجاهل */ }
-    let drag = null
-    let longPressTimer = null
-    let suppressClick = false
-    rkFloat.addEventListener('pointerdown', (e) => {
-      const r = rkFloat.getBoundingClientRect()
-      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY,
-        dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false }
-      try { rkFloat.setPointerCapture(e.pointerId) } catch { /* تجاهل */ }
-      clearTimeout(longPressTimer)
-      longPressTimer = setTimeout(() => {
-        if (drag && !drag.moved) { suppressClick = true; setFloatHidden(true) }
-      }, 550)
-    })
-    rkFloat.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerId !== drag.id) return
-      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) return
-      drag.moved = true
-      clearTimeout(longPressTimer)
-      closeFloatActions()
-      rkFloat.classList.add('dragging')
-      const left = Math.max(6, Math.min(e.clientX - drag.dx, window.innerWidth - FLOAT_SIZE - 6))
-      rkFloat.style.left = left + 'px'
-      rkFloat.style.top = floatClampTop(e.clientY - drag.dy) + 'px'
-    })
-    const endDrag = (e) => {
-      if (!drag || e.pointerId !== drag.id) return
-      clearTimeout(longPressTimer)
-      const wasMoved = drag.moved
-      drag = null
-      rkFloat.classList.remove('dragging')
-      if (wasMoved) {
-        suppressClick = true
-        const r = rkFloat.getBoundingClientRect()
-        const side = (r.left + FLOAT_SIZE / 2) < window.innerWidth / 2 ? 'left' : 'right'
-        placeFloat(side, r.top / window.innerHeight, true)
-        // التصاق ناعم بـtransform فقط (لا انتقال تخطيط على هاتف ضعيف)
-        const nr = rkFloat.getBoundingClientRect()
-        const dx = r.left - nr.left, dy = r.top - nr.top
-        if ((dx || dy) && rkFloat.animate
-          && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          rkFloat.animate(
-            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-            { duration: 380, easing: 'cubic-bezier(.2,1.6,.4,1)' })
-        }
-        saveFloatPos()
-      }
-    }
-    rkFloat.addEventListener('pointerup', endDrag)
-    rkFloat.addEventListener('pointercancel', endDrag)
     rkFloat.addEventListener('click', () => {
-      if (suppressClick) { suppressClick = false; return }
+      blinkFace(true)
       if (rkFloatActions && rkFloatActions.classList.contains('open')) closeFloatActions()
       else openFloatActions()
-    })
-    window.addEventListener('resize', () => {
-      const r = rkFloat.getBoundingClientRect()
-      placeFloat(floatSide, r.top / Math.max(1, window.innerHeight), false)
-      closeFloatActions()
     })
     document.addEventListener('click', (e) => {
       if (rkFloatActions && rkFloatActions.classList.contains('open')
@@ -1342,9 +1931,6 @@ async function renderChat() {
     })
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFloatActions() })
   }
-  if (rkFloatRestore) rkFloatRestore.addEventListener('click', () => {
-    setFloatHidden(false); setLogoState('done', 900, 'أنا هنا')
-  })
   if (rkFloatActions) rkFloatActions.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-float-action]')
     if (!btn) return
@@ -1372,8 +1958,6 @@ async function renderChat() {
       chatBox.appendChild(welcome)
       stickToBottom = true; scrollToBottom()
       setLogoState('done', 900, 'محادثة جديدة')
-    } else if (action === 'hide') {
-      setFloatHidden(true)
     }
   })
   const headerMenuBtn = document.getElementById('header-menu-btn')
@@ -1404,12 +1988,7 @@ async function renderChat() {
   chatBox.addEventListener('scroll', () => {
     stickToBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 120
     if (stickToBottom && rkFloatBadge) rkFloatBadge.classList.remove('show')
-    if (rkFloat && !rkFloat.classList.contains('dragging')) {
-      const dir = chatBox.scrollTop > lastChatScrollTop ? 1 : -1
-      rkFloat.style.transform = `rotate(${dir * 4}deg)`
-      clearTimeout(rkFloat._tiltTimer)
-      rkFloat._tiltTimer = setTimeout(() => { rkFloat.style.transform = '' }, 220)
-    }
+    lookAt(0, chatBox.scrollTop > lastChatScrollTop ? 3.5 : -3.5)
     lastChatScrollTop = chatBox.scrollTop
   }, { passive: true })
   const observer = new MutationObserver(() => {
@@ -2717,7 +3296,7 @@ async function renderChat() {
   }
 
   sendBtn.addEventListener('click', sendMessage)
-  input.addEventListener('input', () => { if (!isBusy) setLogoState(input.value ? 'typing' : '', 1200, input.value ? 'أستمع…' : '') })
+  input.addEventListener('input', () => { if (!isBusy) { setLogoState(input.value ? 'typing' : '', 1200, input.value ? 'أستمع…' : ''); if (input.value) lookAt(((input.value.length % 24) / 24 - 0.5) * 6, 4.5) } })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendMessage() }
   })

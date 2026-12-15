@@ -359,6 +359,55 @@ console.log('== جسر آلة حالات ==');
     && Array.isArray(listBody.ideas) && listBody.ideas.some((i) => i.id === id));
 }
 
+// ================= auth-check لاستعادة PIN =================
+console.log('== auth-check ==');
+{
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const nonce = 'core-nonce_1234567890';
+  const ok = await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${nonce}`, { token: TEST_TOKEN }), env);
+  const okBody = await ok.json().catch(() => ({}));
+  check('auth-check رئيسي ← 200 {ok,role:master,nonce} وno-store',
+    ok.status === 200 && okBody.ok === true && okBody.role === 'master'
+    && okBody.nonce === nonce
+    && (ok.headers.get('cache-control') || '').includes('no-store'),
+    `${ok.status} ${JSON.stringify(okBody)}`);
+  check('auth-check بلا رمز ← 401',
+    (await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${nonce}`), env)).status === 401);
+  check('auth-check برمز خاطئ ← 401',
+    (await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${nonce}`, { token: 'wrong' }), env)).status === 401);
+  const badNonce = 'bad!nonce-value-123456';
+  const bad = await W.default.fetch(
+    bridgeReq(`/bridge/auth-check?nonce=${encodeURIComponent(badNonce)}`, { token: TEST_TOKEN }), env);
+  const badText = await bad.text();
+  check('auth-check nonce فاسد ← 400 بلا echo لقيمته',
+    bad.status === 400 && !badText.includes(badNonce), `${bad.status} ${badText}`);
+  check('auth-check nonce قصير/غائب ← 400',
+    (await W.default.fetch(bridgeReq('/bridge/auth-check?nonce=short', { token: TEST_TOKEN }), env)).status === 400
+    && (await W.default.fetch(bridgeReq('/bridge/auth-check', { token: TEST_TOKEN }), env)).status === 400);
+  check('auth-check nonce عند حد 64 يمر و65 (cap+1) ← 400',
+    (await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${'a'.repeat(64)}`, { token: TEST_TOKEN }), env)).status === 200
+    && (await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${'a'.repeat(65)}`, { token: TEST_TOKEN }), env)).status === 400);
+  // رمز جهاز صحيح ← 403 (لا يملك صلاحية الاستعادة)
+  const created = await W.default.fetch(bridgeReq('/bridge/devices', {
+    method: 'POST', token: TEST_TOKEN, body: { label: 'هاتف', user_id: 'ahmed-dev' },
+  }), env);
+  const createdBody = await created.json().catch(() => ({}));
+  const deviceToken = createdBody.token;
+  check('auth-check رمز جهاز صحيح ← 403',
+    typeof deviceToken === 'string'
+    && (await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${nonce}`, { token: deviceToken }), env)).status === 403);
+  // بلا ROUKS_DB: الرئيسي يعمل (قبل فحص D1) وsummary يبقى 503 كما كان
+  const noDbEnv = makeEnv(W);
+  delete noDbEnv.ROUKS_DB;
+  const okNoDb = await W.default.fetch(bridgeReq(`/bridge/auth-check?nonce=${nonce}`, { token: TEST_TOKEN }), noDbEnv);
+  check('auth-check رئيسي بلا ROUKS_DB ← 200', okNoDb.status === 200, okNoDb.status);
+  check('summary رئيسي بلا ROUKS_DB ← 503 كما كان',
+    (await W.default.fetch(bridgeReq('/bridge/summary', { token: TEST_TOKEN }), noDbEnv)).status === 503);
+  check('summary رئيسي مع DB ← 200 كما كان',
+    (await W.default.fetch(bridgeReq('/bridge/summary', { token: TEST_TOKEN }), env)).status === 200);
+}
+
 // ================= عميل مشحون: ثوابت سلامة =================
 console.log('== عميل ==');
 check('العميل: صفر ?token= في الرابط', !mainSrc.includes('?token='));

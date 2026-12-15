@@ -16,11 +16,11 @@ const check = (name, ok) => {
   else { fail++; console.log(`FAIL - ${name}`); }
 };
 
-// شعار الترويسة: صورة الأيقونة داخل حاوية rk-logo
-check('حاوية الشعار موجودة', main.includes('id="rk-logo"'));
-check('الشعار صورة /icon.svg', main.includes('<img src="/icon.svg"'));
-check('لا عيون R القديمة', !main.includes('rk-eye'));
-check('الصورة تملأ الحاوية', main.includes('.rk-logo img'));
+// وجه الترويسة الحي: SVG بعيون تتحرك (تصحيح أحمد 2026-12-13)،
+// وأيقونة التطبيق PWA تبقى /icon.svg في manifest أسفل.
+check('حاوية الوجه موجودة', main.includes('id="rk-logo"'));
+check('الوجه SVG بحدقتين لا صورة ثابتة', main.includes('class="rk-face"') && main.includes('rk-pupil-l') && main.includes('rk-pupil-r'));
+check('لا عيون R القديمة', !main.includes('class="rk-eye"'));
 for (const st of ['typing', 'send', 'waiting', 'done', 'menu', 'copy', 'error']) {
   check(`حالة الشعار ${st} باقية`, main.includes(`rk-logo--${st}`));
 }
@@ -65,20 +65,20 @@ if (pub) {
 // تفاعل المقنّع مع حالات المحادثة (طلب أحمد 2026-12-13)
 const mainSrc = readFileSync(join(here, 'main.js'), 'utf8');
 for (const [state, needle] of [
-  ['typing', ".rk-logo--typing img { transform:scale(1.14); filter:brightness(1.35)"],
+  ['typing', '.rk-logo--typing { transform:scale(1.06) rotate(-3deg); }'],
   ['send', 'animation:rk-logo-send .5s ease'],
-  ['waiting', 'animation:rk-logo-breathe 1.2s ease-in-out infinite'],
+  ['waiting', 'animation:rk-eye-scan 1.6s ease-in-out infinite'],
   ['done', 'animation:rk-logo-done .55s ease'],
   ['error', 'animation:rk-logo-shake .45s ease'],
-  ['menu', '.rk-logo--menu { transform:rotate(9deg) scale(1.07)'],
+  ['menu', '.rk-logo--menu { transform:rotate(7deg) scale(1.05); }'],
 ]) {
   check(`حالة ${state} مربوطة بحركتها على الحاوية/الصورة`,
     mainSrc.includes(needle) && mainSrc.includes(`'${state}'`));
 }
-check('تقليل الحركة يشمل صورة الشعار',
-  mainSrc.includes('.rk-logo, .rk-logo img { animation: none !important; transition: none !important; }'));
-check('الشعار صورة المقنّع في الترويسة',
-  /id="rk-logo" class="rk-logo"[^>]*><img src="\/icon\.svg"/.test(mainSrc));
+check('تقليل الحركة يشمل الوجه وعينيه',
+  mainSrc.includes('.rk-logo, .rk-pupil, .rk-lid, .rk-brow'));
+check('الوجه SVG في الترويسة الثابتة',
+  /id="rk-logo" class="rk-logo"[^>]*><svg class="rk-face"/.test(mainSrc));
 
 console.log(`icon: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

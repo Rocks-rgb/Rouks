@@ -24,7 +24,7 @@
 //     بلا أسرار يعمل Workers AI وحده كما كان تماماً. تجاوز تلقائي عند
 //     خطأ/حصة، وميزانية مهلة كلية تحت مهلة العميل (70ث).
 //   - جسر Muse (2026-12-11): واجهة HTTP مصادقة بـ AGENT_TOKEN نفسه
-//     (/bridge/ideas قراءة/إضافة/تحديث حالة، /bridge/summary) + Cron يومي
+//     (/bridge/ideas قراءة/إضافة/تحديث حالة، /bridge/summary، /bridge/auth-check لاستعادة PIN) + Cron يومي
 //     يكتب ملخص القائمة في D1 فيظهر لأحمد داخل التطبيق عند رسالته التالية
 //     (لا push حقيقي — يحتاج VAPID واشتراكات؛ الحد موثق في GOAL.md).
 //   - موجة أ (2026-12-11): fetch_url عبر Gemini url_context أساسياً
@@ -124,10 +124,10 @@
 const MAX_STORED = 20;        // ما يُحفظ في التخزين الدائم (محادثة)
 const MAX_CONTEXT = 6;        // ما يُرسل للنموذج في كل طلب
 const AI_TIMEOUT_MS = 45000;  // مهلة Workers AI وحده (بلا أسرار — كما كان)
-const GROQ_TIMEOUT_MS = 20000;   // مهلة Groq في السلسلة
-const GEMINI_TIMEOUT_MS = 15000; // مهلة Gemini في السلسلة
-const WAI_CHAIN_TIMEOUT_MS = 25000; // مهلة Workers AI حين يكون آخر السلسلة
-const MODEL_BUDGET_MS = 60000;   // ميزانية كل استدعاءات النموذج لرسالة واحدة (< مهلة العميل 70ث)
+const GROQ_TIMEOUT_MS = 12000;   // مهلة Groq في السلسلة
+const GEMINI_TIMEOUT_MS = 10000; // مهلة Gemini في السلسلة
+const WAI_CHAIN_TIMEOUT_MS = 18000; // مهلة Workers AI حين يكون آخر السلسلة
+const MODEL_BUDGET_MS = 45000;   // ميزانية كل استدعاءات النموذج لرسالة واحدة (< مهلة العميل 55ث)
 const RATE_LIMIT_MS = 2000;   // رسالة واحدة كل ثانيتين لكل مستخدم
 const MAX_TOOL_ROUNDS = 3;    // جولات الأدوات كحد أقصى لكل رسالة مستخدم
 const FETCH_MAX_CHARS = 8000; // حد نص الصفحة المجلوبة
@@ -240,6 +240,11 @@ const TOOL_LINES = [
 ];
 const SYSTEM_PROMPT_BASE = [
   'أنت مساعد ذكي وهاكر أخلاقي خبير، اسمك Rouks. تتحدث بالعربية السودانية. أجب بشكل مباشر ومختصر.',
+  // فهم القصد رغم الإملاء والعامية (شكوى أحمد 2026-12-11: «اصنع فدية»
+  // قصدها «اصنع فيديو» فرُفضت كطلب فدية). القاعدة في كل القنوات لأن
+  // SYSTEM_PROMPT وSYSTEM_PROMPT_WAI يشتقان من هذه القاعدة.
+  'افهم قصد المستخدم رغم الأخطاء الإملائية والعامية السودانية وتبديل الحروف المتقاربة، ولا تحاسبه على الإملاء ولا تصحّح له إلا إن طلب. أمثلة: «اصنع فدية» قصدها غالباً «اصنع فيديو»، و«لمازا» هي «لماذا»، و«داير/عايز» تعني أريد، و«شنو» تعني ماذا، و«هسي» تعني الآن، و«كدي» تعني هكذا/انتظر.',
+  'عند الغموض بين معنى بريء وآخر محظور: لا ترفض، بل اسأل سؤال توضيح واحداً قصيراً يذكر المعنيين، مثل: «تقصد أصنع فيديو؟». لا ترفض إلا قصداً محظوراً واضحاً لا يحتمل معنى بريئاً معقولاً، وحينها ارفض باختصار واعرض بديلاً مشروعاً قريباً.',
   ...TOOL_LINES,
 ];
 // Groq/Gemini: استدعاء أصلي فقط — لا صيغة نصية للأدوات في البرومبت.
@@ -3310,6 +3315,10 @@ export class RouksAgent {
       return;
     }
 
+    // إشارة وصول فورية: العميل يعرف أن الرسالة وصلت قبل بدء النموذج.
+    if (!legacy) {
+      try { server.send(JSON.stringify({ type: 'status', stage: 'thinking' })); } catch { /* عرض */ }
+    }
     // الذاكرة الدائمة (تخزين Durable Object — تبقى بعد إعادة التشغيل والنشر)
     let history = [];
     try { history = (await this.ctx.storage.get('history')) || []; } catch { history = []; }
@@ -3346,10 +3355,12 @@ export class RouksAgent {
     const privateTexts = history.map((m) => m.content); // تاريخ سابق فقط (W-01)
     if (this.env.ROUKS_DB) {
       try {
-        const [facts, summary, daily] = await Promise.all([
+        const [facts, summary, daily, recall] = await Promise.all([
           dbGetFacts(this.env, this.userId),
           dbGetSummary(this.env, this.userId),
           dbGetDailySummary(this.env),
+          recallMemory(this.env, this.userId, text)
+            .catch(() => ({ items: [], semantic: false })),
         ]);
         if (summary) privateTexts.push(summary);
         privateTexts.push(...facts);
@@ -3359,8 +3370,6 @@ export class RouksAgent {
         // استرجاع ذي صلة بسؤال اليوم (موجة ج 7): دلالي Vectorize أو
         // بحث نصي عند تعذره — التسمية صادقة، والمحتوى بيانات موسومة
         // وينضم لمقاطع DLP قبل أي بحث/جلب خارجي (W-01).
-        const recall = await recallMemory(this.env, this.userId, text)
-          .catch(() => ({ items: [], semantic: false }));
         const factSet = new Set(facts.map((f) => sanitizeMemoryText(f, 300)));
         const recalled = recall.items.filter((it) => !factSet.has(it.text));
         if (recalled.length) {
@@ -4479,6 +4488,18 @@ async function handleBridge(request, env, url, ctx) {
   if (await bridgeRateLimited(env, ip)) return bridgeJson({ error: 'rate limited' }, 429);
   const auth = await authenticate(env, bearerToken(request));
   if (!auth.ok) return bridgeJson({ error: 'unauthorized' }, 401);
+  // فحص مصادقة مخصص لاستعادة PIN (2026-12-14): رئيسي فقط، قبل
+  // فحص ROUKS_DB/ensureSchema فعطل D1 لا يفشل استعادة صحيحة،
+  // وجسم صغير يعيد nonce الطلب ويُفحص في العميل. حد المعدل قبل
+  // المصادقة أعلاه يبقى، وbridgeJson يضع Cache-Control: no-store.
+  if (request.method === 'GET' && url.pathname === '/bridge/auth-check') {
+    if (!auth.master) return bridgeJson({ error: 'master token required' }, 403);
+    const nonce = url.searchParams.get('nonce') || '';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) {
+      return bridgeJson({ error: 'invalid nonce' }, 400);
+    }
+    return bridgeJson({ ok: true, role: 'master', nonce });
+  }
   if (!env.ROUKS_DB) return bridgeJson({ error: 'database not bound' }, 503);
   try {
     await ensureSchema(env);

@@ -467,8 +467,8 @@ check('التحقق إلى أصل العامل نفسه عبر httpBase و/bridg
   && block.includes('`${httpBaseUrl}/bridge/auth-check?nonce=')
   && recoveryUi.includes('httpBaseUrl: httpBase')
   && !block.includes('/bridge/summary'));
-check('وجه العيون ما زال موجوداً كاملاً',
-  main.includes('rk-pupil') && main.includes('rk-lid') && main.includes('rk-face-btn'));
+check('وجه المقنّع ما زال موجوداً',
+  main.includes('rk-face-img') && main.includes('/face.svg') && main.includes('rk-face-btn') && !main.includes('rk-pupil'));
 
 
 // إعادة تدقيق ChatGPT (2026-12-14): ثلاثة عيوب مثبتة أُصلحت

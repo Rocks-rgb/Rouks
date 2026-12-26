@@ -1639,7 +1639,7 @@ async function renderChat() {
           <button id="qr-close-btn" type="button" style="background:transparent;color:var(--rk-muted);border:none;padding:10px 14px;font-size:14px;cursor:pointer;">إغلاق</button>
         </div>
       </div>
-      <main id="chat-box" style="${style.chatBox}">
+      <main id="chat-box" role="log" aria-label="المحادثة" style="${style.chatBox}">
         <div id="welcome-bubble" class="rouks-bubble" style="${style.aiBubble}">أهلاً بيك! أنا Rouks، مكتب استقبالك: أبحث في الويب، وأحفظ ملاحظاتك ومهامك وتذكيراتك، وأجيب عن الطقس وأسعار العملات ومواقيت الصلاة والأخبار والخرائط والكريبتو من مصادر مجانية، وأترجم وأحوّل وحدات وتواريخ — وأستقبل أفكار الفيديو والمنشورات في قائمة الإنتاج المشتركة مع Muse. زر 📎 يجمع الوسائط: صورة، فيديو (فهم إطارات فقط)، تسجيل صوتي، توليد صورة، نطق، وQR محلي.</div>
       </main>
       <div style="${style.inputArea}">
@@ -1648,7 +1648,7 @@ async function renderChat() {
         <input id="image-camera-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">
         <input id="video-file" type="file" accept="video/*" style="display:none;">
         <div style="${style.inputWrapper}">
-          <input id="msg-input" type="text" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
+          <input id="msg-input" type="text" aria-label="اكتب رسالتك إلى Rouks" maxlength="${MAX_MESSAGE_LENGTH}" placeholder="اكتب هنا..." style="${style.input}">
         </div>
         <button id="send-btn" type="button" class="rouks-touch rouks-press" aria-label="إرسال" style="${style.sendBtn}">➤</button>
       </div>
@@ -1717,7 +1717,7 @@ async function renderChat() {
       <div id="msg-menu-scrim"></div>
       <div id="msg-context-menu" role="menu" aria-label="خيارات الرسالة"></div>
       <div id="copy-toast" role="status" aria-live="polite"></div>
-      <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
+      <div id="settings-modal" role="dialog" aria-modal="true" aria-label="الإعدادات" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:24px;">
         <div style="background:var(--rk-panel-bg);border-radius:20px;padding:24px;max-width:400px;width:100%;max-height:88vh;overflow-y:auto;font-family:system-ui;direction:rtl;text-align:right;box-shadow:0 12px 32px rgba(0,0,0,.25);">
           <h2 style="color:var(--rk-text);font-size:20px;margin:0 0 4px;">الإعدادات</h2>
           <p style="color:var(--rk-muted);font-size:13px;margin:0 0 16px;">رمز الوكيل يفصل الوصول إلى خادم Rouks.</p>
@@ -1741,7 +1741,7 @@ async function renderChat() {
           <hr style="border:none;border-top:1px solid var(--rk-border);margin:20px 0;">
           <h3 style="color:var(--rk-text);font-size:16px;margin:0 0 6px;">رموز الأجهزة</h3>
           <p style="color:var(--rk-muted);font-size:12px;margin:0 0 10px;line-height:1.7;">رمز إضافي لكل جهاز بجانب رمزك الرئيسي الذي لا يتغير. الإنشاء والإلغاء بالرمز الرئيسي فقط، والرمز الجديد يظهر مرة واحدة. إلغاؤه يوقفه فوراً ولا يقفلك.</p>
-          <input id="device-label" type="text" maxlength="80" placeholder="اسم الجهاز (مثل: الهاتف الثاني)" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--rk-border);border-radius:12px;font-size:14px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);margin-bottom:8px;">
+          <input id="device-label" type="text" aria-label="اسم الجهاز" maxlength="80" placeholder="اسم الجهاز (مثل: الهاتف الثاني)" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--rk-border);border-radius:12px;font-size:14px;outline:none;background:var(--rk-input-bg);color:var(--rk-input-text);margin-bottom:8px;">
           <button id="device-create-btn" type="button" style="width:100%;background:#2563eb;color:white;border:none;padding:11px;border-radius:12px;font-size:14px;cursor:pointer;font-weight:bold;">إنشاء رمز جهاز لهذا المعرّف</button>
           <p id="device-new-token" style="display:none;color:#1e293b;background:#fef9c3;border:1px solid #fde68a;border-radius:12px;padding:10px;font-size:12px;word-break:break-all;direction:ltr;text-align:left;margin:10px 0 0;"></p>
           <div id="device-list" style="margin-top:10px;font-size:13px;color:var(--rk-text);"></div>
@@ -2126,7 +2126,10 @@ async function renderChat() {
     } else {
       bubble.classList.add('markdown-content')
       const body = document.createElement('div')
-      body.innerHTML = DOMPurify.sanitize(marked.parse(rawText))
+      body.innerHTML = DOMPurify.sanitize(marked.parse(rawText), {
+        FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed'],
+        FORBID_ATTR: ['style', 'srcset', 'formaction'],
+      })
       bubble.appendChild(body)
     }
     if (createdAt) {

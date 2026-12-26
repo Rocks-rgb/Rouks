@@ -112,6 +112,8 @@ def main():
     metadata = {
         "main_module": "worker.js",
         "compatibility_date": "2026-12-08",
+        # لا تمسح الأسرار/المتغيرات القائمة (AGENT_TOKEN وغيرها بالأسماء)
+        "keep_bindings": ["secret_text", "plain_text"],
         "bindings": [
             {"type": "durable_object_namespace", "name": "ROUKS_AGENT", "class_name": "RouksAgent"},
             {"type": "durable_object_namespace", "name": "ROUKS_CONN_GATE", "class_name": "RouksConnGate"},
@@ -156,7 +158,7 @@ async () => {
     print("STDOUT:", proc.stdout[:4000])
     print("STDERR:", proc.stderr[:2000])
     print("RC:", proc.returncode)
-    if proc.returncode != 0 or '"putSuccess":true' not in proc.stdout.replace(" ", ""):
+    if proc.returncode != 0 or '"putSuccess": true' not in proc.stdout and '"putSuccess":true' not in proc.stdout.replace(" ", ""):
         print("DEPLOY FAILED: PUT not confirmed")
         return 4
     print("DEPLOY OK: putSuccess confirmed")

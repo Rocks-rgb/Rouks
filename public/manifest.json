@@ -1,18 +1,40 @@
 {
-  "name": "Rouks AI",
-  "short_name": "Rouks",
-  "description": "مساعدك الشخصي الذكي",
-  "start_url": "/",
-  "display": "standalone",
   "background_color": "#0a1626",
-  "theme_color": "#0a1626",
-  "orientation": "portrait",
+  "description": "مساعدك الشخصي الذكي",
+  "dir": "rtl",
+  "display": "standalone",
   "icons": [
     {
-      "src": "/icon.svg",
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icon-maskable-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any maskable",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icon.svg",
+      "type": "image/svg+xml"
     }
-  ]
+  ],
+  "id": "/",
+  "lang": "ar",
+  "name": "Rouks AI",
+  "orientation": "portrait",
+  "scope": "/",
+  "short_name": "Rouks",
+  "start_url": "/",
+  "theme_color": "#0a1626"
 }

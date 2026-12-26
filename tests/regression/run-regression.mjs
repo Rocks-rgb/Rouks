@@ -88,6 +88,8 @@ const SUITES = [
   { id: 'layout', label: 'welcome-layout', file: join(harnessDir, 'test-welcome-layout-2026-12-13.mjs'), staged: true },
   { id: 'csp', label: 'csp-fetch', file: join(harnessDir, 'test-csp-fetch-2026-12-13.mjs'), staged: true },
   { id: 'face', label: 'top-face', file: join(harnessDir, 'test-top-face-2026-12-13.mjs'), staged: true },
+  { id: 'audit', label: 'code-audit', file: join(harnessDir, 'test-code-audit-2026-12-25.mjs'), staged: true },
+  { id: 'pwa', label: 'pwa-audit', file: join(harnessDir, 'test-pwa-audit-2026-12-26.mjs'), staged: false },
 ];
 
 const onlyIdx = process.argv.indexOf('--only');

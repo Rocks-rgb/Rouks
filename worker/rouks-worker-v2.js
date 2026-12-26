@@ -181,6 +181,8 @@ const RSS_MAX_BYTES = 524288;
 const EXTERNAL_TOOL_CAPS = { // لكل مستخدم/يوم؛ العالمي EXTERNAL_TOOL_GLOBAL_CAP
   weather: 30, currency: 30, prayer_times: 30, news_rss: 30,
   maps: 20, crypto_price: 30, translate: 20,
+  // fetch/search يحرّقان حصة Gemini/شبكة — كانا خارج السقف (2026-12-26)
+  fetch_url: 60, web_search: 60,
 };
 const EXTERNAL_TOOL_GLOBAL_CAP = 400;
 const MAX_PENDING_REMINDERS = 50;
@@ -233,6 +235,7 @@ const TOOL_LINES = [
   '- date_calc {"action":"diff"|"add"|"weekday"|"hijri","date":"2026-12-11","date2":"2027-01-01","days":30} — حساب تواريخ محلي.',
   '- reminders {"action":"create"|"list"|"cancel","text":"...","when":"2026-12-12T09:00","repeat":"daily"|"weekly","id":0} — تذكيرات مجدولة بتوقيت Africa/Khartoum افتراضياً؛ when بصيغة محلية YYYY-MM-DDTHH:MM أو in_minutes.',
   '- crypto_price {"coin":"bitcoin"} — سعر عملة رقمية (CoinGecko). أسعار الأسهم لا مصدر مجاني ثابت لها هنا: قل ذلك واقترح web_search، ولا تخترع سعراً.',
+  '- code_audit {"action":"audit","code":"...","filename":"..."} أو {"action":"log"} — تدقيق أمني حتمي لكود مواقع المستخدم نفسه: يكشف أنماط ثغرات (SQLi/XSS/Auth/Access/Traversal/Command/SSTI/SSRF/CSRF/Upload/CORS/أسرار...) بسطر وخطورة وإصلاح، ويسجل في سجل أخطاء D1. استخدمها دائماً حين يرسل كوداً للفحص أو يسأل عن ثغرات موقعه، واشرح النتائج والإصلاحات. النطاق دفاعي لمواقعه فقط.',
   '- run_code — تنفيذ الكود غير متاح في الخادم أصلاً (رفض صريح)؛ اشرح الكود نصاً بدلاً من ذلك.',
   '- google_services — بريد/تقويم Google غير مربوط: يحتاج OAuth وموافقة المستخدم الصريحة أولاً.',
   'إن لم تحتج أداة، أجب نصاً عادياً مباشرة. للطقس والعملات والصلاة والأخبار والكريبتو استخدم أداتها المخصصة دائماً ولا تجب من الذاكرة.',
@@ -245,6 +248,9 @@ const SYSTEM_PROMPT_BASE = [
   // SYSTEM_PROMPT وSYSTEM_PROMPT_WAI يشتقان من هذه القاعدة.
   'افهم قصد المستخدم رغم الأخطاء الإملائية والعامية السودانية وتبديل الحروف المتقاربة، ولا تحاسبه على الإملاء ولا تصحّح له إلا إن طلب. أمثلة: «اصنع فدية» قصدها غالباً «اصنع فيديو»، و«لمازا» هي «لماذا»، و«داير/عايز» تعني أريد، و«شنو» تعني ماذا، و«هسي» تعني الآن، و«كدي» تعني هكذا/انتظر.',
   'عند الغموض بين معنى بريء وآخر محظور: لا ترفض، بل اسأل سؤال توضيح واحداً قصيراً يذكر المعنيين، مثل: «تقصد أصنع فيديو؟». لا ترفض إلا قصداً محظوراً واضحاً لا يحتمل معنى بريئاً معقولاً، وحينها ارفض باختصار واعرض بديلاً مشروعاً قريباً.',
+  // حزمة معرفة أمنية دفاعية (2026-12-25، من 104 مختبرات PortSwigger
+  // محلولة): تدقيق كود/مواقع المستخدم نفسه فقط، كشف ومنع وإصلاح.
+  'أنت أيضاً مدقق أمني دفاعي لمواقع وكود المستخدم نفسه فقط: آليات وكشف ومنع وإصلاح، ولا تنفيذ هجومي على مواقع خارجية أبداً. عند فحص كود استخدم code_audit أولاً ثم اشرح كل نتيجة: الفئة، السطر، لماذا خطرة، والإصلاح العملي، ورتّب بالأخطر. قوائمك: SQLi دمج مدخل في استعلام←مُعاملة دائماً؛ XSS innerHTML/document.write/href بلا قائمة مخططات←textContent وترميز سياقي وCSP وHttpOnly؛ Auth تعداد مستخدم/جلسة قبل 2FA/توكن غير مربوط/تذكّر مشتق من كلمة المرور←ردود موحدة وتوكن أحادي مربوط وحد لكل حساب وArgon2؛ Access دور من العميل أو معرّف بلا ملكية←تفويض خادمي كل طلب وكائن؛ Traversal مسار من مدخل←معرّف مسموح أو canonicalize وحصر بالجذر؛ Command شل بمدخل←execFile بلا shell؛ SSTI مدخل في مصدر القالب←قوالب ثابتة وبيانات مربوطة وautoescape لا يمنع SSTI؛ SSRF جلب URL مستخدم←قائمة سماح وحظر خاص بعد DNS وكل redirect؛ CSRF/WS بلا توكن أو Origin←توكن جلسة وفحص Origin وSameSite؛ Upload امتداد عميل فقط←فحص محتوى واسم عشوائي وخارج جذر التنفيذ؛ CORS نجمة مع credentials أو انعكاس Origin←قائمة سماح؛ Cache مدخل يغيّر استجابة مشتركة←في المفتاح أو private؛ أسرار صريحة/eval/JWT بلا تحقق/أخطاء مكشوفة/دخول بلا حد←بيئة وتدوير ولا eval وتحقق كامل وأخطاء عامة وحد لكل حساب. سجل الأخطاء: قارن بسجل code_audit log، ما اختفى أُصلح وما بقي مفتوح، ولا تدّعِ سلامة كود لم تفحصه ولا إكمال مختبرات لم تكتمل.',
   ...TOOL_LINES,
 ];
 // Groq/Gemini: استدعاء أصلي فقط — لا صيغة نصية للأدوات في البرومبت.
@@ -430,7 +436,7 @@ async function authenticate(env, given) {
 // معروفة فقط.
 const KNOWN_TOOLS = new Set(['time', 'fetch_url', 'notes', 'remember_fact', 'web_search', 'ideas',
   'weather', 'currency', 'prayer_times', 'translate', 'news_rss', 'maps',
-  'convert', 'date_calc', 'reminders', 'crypto_price', 'run_code', 'google_services']);
+  'convert', 'date_calc', 'reminders', 'crypto_price', 'run_code', 'google_services', 'code_audit']);
 // أدوات مصدر خارجي تصلح لإشباع بوابة الاسترجاع (بند 2) بدل web_search.
 const SOURCE_TOOLS = new Set(['web_search', 'weather', 'currency', 'prayer_times', 'news_rss', 'crypto_price', 'maps']);
 // استخراج استدعاء نصي (F-06 مقوّاة): Workers AI وحده، وبالمغلّف
@@ -480,6 +486,7 @@ const NATIVE_TOOLS = [
   { type: 'function', function: { name: 'crypto_price', description: 'سعر عملة رقمية من CoinGecko (bitcoin/ethereum/solana...).', parameters: { type: 'object', properties: { coin: { type: 'string' } }, required: ['coin'] } } },
   { type: 'function', function: { name: 'run_code', description: 'تنفيذ كود — غير متاح في الخادم، يرجع رفضاً صريحاً.', parameters: { type: 'object', properties: { code: { type: 'string' } } } } },
   { type: 'function', function: { name: 'google_services', description: 'بريد/تقويم Google — غير مربوط، يحتاج OAuth وموافقة المستخدم.', parameters: { type: 'object', properties: { service: { type: 'string', enum: ['mail', 'calendar'] } } } } },
+  { type: 'function', function: { name: 'code_audit', description: 'تدقيق أمني حتمي لكود مواقع المستخدم نفسه: أنماط ثغرات بسطر وخطورة وإصلاح + سجل أخطاء D1. action=audit مع code، أو action=log لعرض السجل.', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['audit', 'log'] }, code: { type: 'string' }, filename: { type: 'string' } }, required: ['action'] } } },
   { type: 'function', function: { name: 'ideas', description: 'قائمة أفكار الفيديو والمنشورات المشتركة مع Muse ورشة الإنتاج: حفظ فكرة مع مسودة وهاشتاغات، أو عرض القائمة وحالاتها.', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['save', 'list'] }, kind: { type: 'string', enum: ['video', 'post'] }, title: { type: 'string' }, draft: { type: 'string', description: 'مسودة النص/الكابشن.' }, hashtags: { type: 'string' } }, required: ['action'] } } },
 ];
 
@@ -490,6 +497,9 @@ function normalizeToolCalls(res) {
   if (!res || typeof res !== 'object') return [];
   const out = [];
   const pushCall = (c) => {
+    // سقف عند المصدر (فحص 2026-12-26): رد نموذج شاذ بآلاف الاستدعاءات
+    // لا يبني قائمة بلا حد قبل قصّ المستدعي لثلاثة.
+    if (out.length >= 10) return;
     if (!c || typeof c.name !== 'string' || !KNOWN_TOOLS.has(c.name)) return;
     let args = {};
     if (c.arguments && typeof c.arguments === 'object' && !Array.isArray(c.arguments)) args = c.arguments;
@@ -506,7 +516,7 @@ function normalizeToolCalls(res) {
   else if (res.choices && Array.isArray(res.choices) && res.choices[0] && res.choices[0].message && Array.isArray(res.choices[0].message.tool_calls)) {
     list = res.choices[0].message.tool_calls.map((c) => (c && c.function ? c.function : c));
   }
-  if (list) list.forEach(pushCall);
+  if (list) list.slice(0, 50).forEach(pushCall);
   return out;
 }
 
@@ -528,7 +538,7 @@ function khartoumNow() {
 }
 
 function stripHtmlToText(html) {
-  return String(html)
+  return String(html || '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -852,6 +862,19 @@ async function ensureSchema(env) {
       expires_at INTEGER NOT NULL
     )`
   ).run();
+  // سجل أخطاء التدقيق الأمني (2026-12-25): نتائج code_audit لمواقع
+  // المستخدم، لمقارنة ما أُصلح بما بقي مفتوحاً. لا كود كامل يُخزن —
+  // ملخص نتائج مسقوف فقط، ولا أسرار.
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      filename TEXT NOT NULL DEFAULT '',
+      findings TEXT NOT NULL DEFAULT '',
+      finding_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )`
+  ).run();
   // بحث نصي احتياطي (موجة ج 7): FTS5 إن دعمته D1 — فشله لا يكسر
   // المخطط كله، والسقوط الأخير بحث LIKE مسقوف.
   try {
@@ -996,6 +1019,7 @@ async function claimDailyQuota(env, userId, authenticated) {
     }
     return { allowed: true, owner, keys: [], isolateKeys: keys };
   }
+  const claimedKeys = [];
   try {
     await ensureSchema(env);
     const poolCap = authenticated && !owner ? await effectivePoolCap(env) : NONOWNER_POOL_CAP;
@@ -1004,17 +1028,18 @@ async function claimDailyQuota(env, userId, authenticated) {
         ? [[userKey, OWNER_DAILY_CAP], [day, DAILY_MESSAGE_CAP]]
         : [[userKey, USER_DAILY_CAP], [poolKey, poolCap], [day, DAILY_MESSAGE_CAP]])
       : [[day, DAILY_MESSAGE_CAP]];
-    const keys = [];
     for (const [key, cap] of plan) {
       if (!(await claimCounter(env, key, cap))) {
-        for (const k of keys) await refundCounterKey(env, k);
+        for (const k of claimedKeys) await refundCounterKey(env, k);
         return { allowed: false, owner, keys: [], isolateKeys: [] };
       }
-      keys.push(key);
+      claimedKeys.push(key);
     }
-    return { allowed: true, owner, keys, isolateKeys: [] };
+    return { allowed: true, owner, keys: claimedKeys, isolateKeys: [] };
   } catch {
-    // عطل D1 أثناء المطالبة: سقوط لعدّاد العزل بنفس السقوف.
+    // عطل D1 أثناء المطالبة: ردّ ما طُولب به في D1 أولاً (لا حرق
+    // جزئي صامت) ثم سقوط لعدّاد العزل بنفس السقوف.
+    for (const k of claimedKeys) await refundCounterKey(env, k);
     const keys = [];
     const plan = authenticated
       ? (owner
@@ -2063,9 +2088,11 @@ async function claimExternalTool(env, userId, name) {
   const userKey = `tool:${name}:${day}:${await hashUserKey(userId)}`;
   const globalKey = `tool:all:${day}`;
   if (env.ROUKS_DB) {
+    let userClaimed = false;
     try {
       await ensureSchema(env);
       if (!(await claimCounter(env, userKey, cap))) return { ok: false };
+      userClaimed = true;
       if (!(await claimCounter(env, globalKey, EXTERNAL_TOOL_GLOBAL_CAP))) {
         await refundCounterKey(env, userKey);
         return { ok: false };
@@ -2074,7 +2101,10 @@ async function claimExternalTool(env, userId, name) {
         ok: true,
         refund: async () => { await refundCounterKey(env, userKey); await refundCounterKey(env, globalKey); },
       };
-    } catch { /* سقوط للعزل */ }
+    } catch {
+      // عطل بعد مطالبة المستخدم: ردّها قبل سقوط العزل (لا حرق جزئي)
+      if (userClaimed) await refundCounterKey(env, userKey);
+    }
   }
   if (!claimIsolateCounter(userKey, cap)) return { ok: false };
   if (!claimIsolateCounter(globalKey, EXTERNAL_TOOL_GLOBAL_CAP)) {
@@ -2338,10 +2368,14 @@ const DEFAULT_FEEDS = {
   dw: { name: 'DW عربي', url: 'https://rss.dw.com/rdf/rss-ar-all' },
 };
 function decodeXmlText(t) {
+  // كيان فوق Unicode أو surrogate أو صفر: يُستبدل لا يرمي RangeError
+  // فيسقط الخلاصة كلها بسبب عنوان واحد شاذ (فحص 2026-12-26).
+  const cp = (n) => (Number.isInteger(n) && n > 0 && n <= 0x10FFFF
+    && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : '\uFFFD');
   return String(t || '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => cp(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => cp(Number(d)))
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&');
@@ -2384,7 +2418,7 @@ async function toolNewsRss(env, args) {
     feedName = 'خلاصة مخصصة';
   } else {
     const key = argText(args && args.source).trim().toLowerCase();
-    const feed = DEFAULT_FEEDS[key] || DEFAULT_FEEDS.bbc;
+    const feed = Object.hasOwn(DEFAULT_FEEDS, key) ? DEFAULT_FEEDS[key] : DEFAULT_FEEDS.bbc;
     feedUrl = feed.url;
     feedName = feed.name;
   }
@@ -2522,7 +2556,7 @@ const UNIT_ALIASES = {
 };
 function normalizeUnit(u) {
   const t = argText(u).trim().toLowerCase().replace(/\s+/g, ' ');
-  return UNIT_ALIASES[t] || t.replace(/[^a-z0-9]/g, '');
+  return Object.hasOwn(UNIT_ALIASES, t) ? UNIT_ALIASES[t] : t.replace(/[^a-z0-9]/g, '');
 }
 function toolConvert(args) {
   const value = Number(args && args.value);
@@ -2539,7 +2573,7 @@ function toolConvert(args) {
     return `${fmtNum(value, 4)}°${from.toUpperCase()} = ${fmtNum(out, 4)}°${to.toUpperCase()} (حساب محلي).`;
   }
   for (const [cat, table] of Object.entries(UNIT_TABLE)) {
-    if (from in table && to in table) {
+    if (Object.hasOwn(table, from) && Object.hasOwn(table, to)) {
       const out = value * table[from] / table[to];
       const note = cat === 'data' ? ' (أساس 1024)' : '';
       return `${fmtNum(value, 6)} ${from} = ${fmtNum(out, 6)} ${to}${note} (حساب محلي).`;
@@ -2785,6 +2819,255 @@ async function toolCryptoPrice(env, args) {
 // Workers بلا عزل آمن لكود غير موثوق وحصة CPU ضيقة، والتنفيذ
 // سطح هجوم بلا حاجة؛ وبريد/تقويم Google يحتاج OAuth وموافقة
 // أحمد الصريحة قبل أي ربط — خطوة تالية موثقة في GOAL.md.
+// ---------- تدقيق أمني حتمي (2026-12-25) ----------
+// معرفة دفاعية من 104 مختبرات PortSwigger محلولة، مطبقة كقواعد
+// أنماط محلية: لا شبكة، لا تنفيذ كود، لا هجوم. النطاق كود/مواقع
+// المستخدم نفسه. كل قاعدة: فئة/خطورة/نمط/سبب/إصلاح. النتائج
+// إشارات مراجعة لا إثبات استغلال — تُعرض كذلك بصدق.
+const AUDIT_RULES = [
+  ['SQLi', 'عالية', /(query|execute|exec|prepare|raw)\s*\([^)]*(\+|\$\{|%s\s*%|format\s*\()/i, 'دمج مدخل في نص استعلام', 'استعلامات مُعاملة/bind دائماً، أقل صلاحيات DB، أخطاء عامة'],
+  ['SQLi', 'عالية', /(SELECT|INSERT|UPDATE|DELETE)[^;\n]*(\+|\$\{)/i, 'بناء SQL بدمج/قالب', 'استعلامات مُعاملة، لا دمج مدخل (يشمل كوكيز وXML) في الاستعلام'],
+  ['XSS', 'عالية', /\.(innerHTML|outerHTML)\s*\+?=|insertAdjacentHTML\s*\(|document\.write(?:ln)?\s*\(|dangerouslySetInnerHTML|\$\([^)]*\)\.html\s*\(|\.html\s*\(\s*(req\.|params|query|input|user)|\bv-html\s*=|\[innerHTML\]\s*=/i, 'مصبّ HTML ببيانات', 'textContent وترميز بحسب السياق؛ تنقية قائمة سماح عند HTML جزئي؛ CSP طبقة إضافية'],
+  ['XSS', 'متوسطة', /(href|src)\s*=\s*[^;\n]*(req\.|params|query|input|user)/i, 'رابط من مدخل بلا قائمة مخططات', 'قائمة سماح مخططات/مسارات (امنع javascript:)، ترميز HTML لا يكفي'],
+  ['CommandInjection', 'عالية', /\b(exec|execSync|spawn|popen|system|shell_exec)\s*\([^)]*(\+|\$\{|shell\s*:\s*true)/i, 'أمر نظام بمدخل/شل', 'لا شل: execFile بوسائط منفصلة، قائمة سماح نوع/مدى، عزل'],
+  ['CodeInjection', 'عالية', /\beval\s*\(|new\s+Function\s*\(|setTimeout\s*\(\s*['"`]/i, 'تنفيذ نص ككود', 'لا eval/Function على مدخل؛ بيانات عبر JSON وتحليل آمن'],
+  ['PathTraversal', 'عالية', /(readFileSync|readFile|createReadStream|sendFile|openSync|open)\s*\([^)]*(req\.|params|query|input|\+|\$\{)/i, 'مسار ملف من مدخل', 'معرّف مسموح←ملف معروف، أو canonicalize وحصر داخل الجذر بعد فك الترميز'],
+  ['SSRF', 'عالية', /(fetch|axios(?:\.\w+)?|https?\.get|https?\.request|request|urlopen|got)\s*\([^)]*(req\.|params|query|input|user)/i, 'جلب URL من المستخدم', 'قائمة سماح مضيفين، حظر عناوين خاصة بعد DNS وكل redirect، منافذ 80/443'],
+  ['SSTI', 'عالية', /(render_template_string|Template\s*\([^)]*(req|input|user)|compile\s*\([^)]*(req|input))/i, 'مدخل في مصدر القالب', 'قوالب ثابتة وبيانات قيم مربوطة؛ autoescape لا يمنع SSTI'],
+  ['Auth', 'عالية', /(md5|sha1|sha256|sha512)\s*\([^)]*(password|passwd|pwd)|createHash\s*\(\s*['"](md5|sha1|sha256|sha512)['"]\s*\)[^;\n]*(password|passwd|pwd)/i, 'تجزئة سريعة لكلمة مرور', 'Argon2/bcrypt مملّحة؛ لا MD5/SHA1/SHA2 سريعة لكلمات المرور أو كوكي تذكّر'],
+  ['Auth', 'عالية', /Math\.random\s*\([^)]*\)[\s\S]{0,80}?\b(token|session|secret|otp|code)\b|\b(token|session|secret|otp)\b[^;\n]{0,40}Math\.random/i, 'عشوائية غير تشفيرية لتوكن', 'crypto.randomBytes / getRandomValues لتوكنات وجلسات'],
+  ['Auth', 'متوسطة', /(password|passwd)\s*(===|!==|==)\s*(req|input|user|body)/i, 'مقارنة كلمة مرور صريحة', 'مقارنة تجزئة قوية بزمن ثابت، ردود موحدة ضد التعداد'],
+  ['JWT', 'عالية', /jwt\.decode\s*\(|alg['"]?\s*:\s*['"]none|algorithms?\s*:\s*\[?\s*['"]none['"]|verify\s*:\s*false/i, 'JWT بلا تحقق توقيع', 'تحقق توقيع وخوارزمية وانتهاء دائماً، ارفض alg=none'],
+  ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=]\s*['"`][A-Za-z0-9_\-./+=]{12,}['"`]/i, 'سر صريح في الكود', 'متغيرات بيئة/خزنة أسرار، وتدوير فوري إن تسرّب'],
+  ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=][^;\n]*(\|\||\?\?)\s*['"`][A-Za-z0-9_\-./+=]{8,}['"`]/i, 'سر احتياطي صريح عند غياب البيئة', 'بلا احتياطي صريح: فشل مغلق عند غياب السر من البيئة/الخزنة'],
+  ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=]\s*['"`][^'"`\n]{2,}['"`]\s*\+/i, 'سر مبني بدمج نصوص صريحة', 'متغيرات بيئة/خزنة أسرار، الدمج لا يخفي السر'],
+  ['Secrets', 'عالية', /\bAKIA[0-9A-Z]{16}\b|-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/, 'مفتاح AWS/مفتاح خاص صريح', 'خزنة أسرار وتدوير فوري إن تسرّب'],
+  ['CORS', 'متوسطة', /Access-Control-Allow-Origin['"]?\s*[:=,]\s*['"]\*['"][\s\S]{0,200}credentials|origin\s*:\s*['"]\*['"][\s\S]{0,200}credentials\s*:\s*true|origin\s*:\s*true\b[^;\n]{0,80}credentials|credentials[^;\n]{0,80}origin\s*:\s*true\b|Access-Control-Allow-Origin['"]?\s*[,=:]\s*[^;\n]*(req\.|headers\.origin|request\.headers)/i, 'CORS نجمة/انعكاس Origin مع credentials', 'قائمة سماح Origin صريحة، لا انعكاس بلا تحقق'],
+  ['Cookies', 'متوسطة', /(set-cookie|cookie\s*\()/i, 'كوكي — تحقق HttpOnly/Secure/SameSite', 'HttpOnly+Secure+SameSite لكوكيز الجلسة'],
+  ['Upload', 'متوسطة', /(multer|upload|files\[|\$_FILES)/i, 'رفع ملفات — تحقق الامتداد والمحتوى', 'قائمة سماح + فحص محتوى فعلي، اسم عشوائي، خارج جذر التنفيذ، سقف حجم'],
+  ['Deserialization', 'عالية', /pickle\.loads|yaml\.load\s*\((?![^)]*SafeLoader)|unserialize\s*\(/i, 'فك تسلسل غير آمن', 'yaml.safe_load / JSON بمخطط صارم، لا pickle لبيانات غير موثوقة'],
+  ['XXE', 'عالية', /(DOMParser|XMLParser|parseXML|etree\.parse)[^;\n]*(resolve_entities\s*=\s*True|noent|external)/i, 'محلل XML بكيانات خارجية', 'عطّل DTD/الكيانات الخارجية في المحلل'],
+  ['OpenRedirect', 'متوسطة', /(redirect|Location)\s*\(?\s*[^;\n]*(req\.|params|query|next|returnUrl)/i, 'إعادة توجيه لمدخل', 'قائمة سماح مسارات داخلية فقط'],
+  ['ErrorLeak', 'منخفضة', /(res\.send|res\.json|return)[^;\n]*(err\.stack|error\.stack|stackTrace)/i, 'تسريب stack trace', 'أخطاء عامة للمستخدم وتسجيل داخلي مفصل'],
+  ['AccessControl', 'متوسطة', /(role|isAdmin|admin)\s*[:=]\s*[^;\n]*(req\.|body|cookie|headers)|if\s*\([^)]*(req\.|body|query|params|headers|cookie)[^)]*\b(isAdmin|admin|role)\b/i, 'دور/صلاحية من العميل', 'تفويض خادمي من هوية الجلسة، قائمة سماح حقول ضد mass assignment'],
+  ['RateLimit', 'متوسطة', /(login|signin|reset-password|forgot)[^;\n]{0,80}(route|post|handler)/i, 'مسار دخول/استعادة — تحقق حد المحاولات', 'حد لكل حساب+IP، ردود وتوقيت موحدة ضد التعداد'],
+];
+function auditCode(code) {
+  const lines = String(code || '').slice(0, 20000).split('\n');
+  const findings = [];
+  // اقتطاع معلن لا صامت (2026-12-26): ما فوق سقف 50 يُعدّ ويُبلَّغ
+  // في findings.overflow بدل أن يبدو العدد كاملاً وهو مقصوص.
+  findings.overflow = 0;
+  findings.taintCapped = false;
+  const seen = new Set();
+  const add = (cat, sev, line, why, fix, snippet) => {
+    const key = cat + ':' + line;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (findings.length >= 50) { findings.overflow++; return; }
+    findings.push({ cat, sev, line, why, fix, snippet: String(snippet || '').trim().slice(0, 120) });
+  };
+  // مرشح حرفي شامل: كل قاعدة تشترط كلمة منه، فسطر بلا أيٍّ لا
+  // يطابق قاعدة — تخطيه مطابق للنتائج ويقطع كلفة الأسطر الخاملة.
+  const LINE_KEY_RE = /(query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|passwd|jwt|alg|verify|api|secret|token|AKIA|PRIVATE KEY|Access-Control|origin|credentials|cookie|multer|upload|files|pickle|yaml|unserialize|DOMParser|XMLParser|parseXML|etree|redirect|Location|stack|role|isAdmin|admin|login|signin|reset-password|forgot)/i;
+  for (let i = 0; i < lines.length; i++) {
+    if (!LINE_KEY_RE.test(lines[i])) continue;
+    for (const [cat, sev, re, why, fix] of AUDIT_RULES) {
+      if (re.test(lines[i])) add(cat, sev, i + 1, why, fix, lines[i]);
+    }
+  }
+  // محاكاة 2026-12-25: أنماط متعددة الأسطر فاتت الفحص سطراً سطراً.
+  const WINDOW_CATS = new Set(['SQLi', 'CommandInjection', 'CodeInjection',
+    'PathTraversal', 'SSRF', 'SSTI', 'Auth', 'JWT', 'Secrets', 'XSS']);
+  // مرشح كلمات مفتاحية: كل قاعدة نافذة تشترط حرفياً منها، فنافذة
+  // بلا أيٍّ لا تطابق شيئاً — تخطيها مطابق ويقطع كلفة الأسطر الخاملة.
+  const WINDOW_KEY_RE = /(query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|jwt|alg|verify|api|secret|token|AKIA|PRIVATE KEY)/i;
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const window = lines.slice(i, i + 3).join(' ');
+    if (!WINDOW_KEY_RE.test(window)) continue;
+    for (const [cat, sev, re, why, fix] of AUDIT_RULES) {
+      if (!WINDOW_CATS.has(cat)) continue;
+      if (findings.some((f) => f.cat === cat && f.line >= i + 1 && f.line <= i + 3)) continue;
+      if (re.test(window)) add(cat, sev, i + 1, why, fix, lines[i]);
+    }
+  }
+  // أسماء مستعارة ملوثة: متغير أُسند من مدخل مستخدم أو دمج نصي أو
+  // كلمة مرور ثم وصل لمصبّ — الفحص المباشر وحده فاته 5/11 حالة.
+  const tainted = new Set();
+  // تقاطع رموز RHS مع مجموعة الملوثة بدل regex لكل متغير×فحص.
+  const rhsTainted = (rhs) =>
+    /(req\.|\b(params|query|input|user|body|headers|cookie|password|passwd)\b|location\.(search|hash|href)|document\.(URL|documentURI|referrer|cookie)|process\.argv|\$_(GET|POST|REQUEST|COOKIE|FILES)|queryStringParameters|request\.(args|form|values|json|data))/.test(rhs)
+    || /['"`][^'"`]*['"`]\s*\+|\$\{/.test(rhs)
+    || (rhs.match(/[A-Za-z_$][\w$]*/g) || []).some((w) => tainted.has(w));
+  const addTainted = (name) => {
+    // سقف صريح ضد انفجار المتغيرات الملوثة (فحص × أسطر × مصبّات).
+    if (tainted.size >= 200 && !tainted.has(name)) { findings.taintCapped = true; return; }
+    tainted.add(name);
+  };
+  // إعلان، أو إسناد عارٍ/+=/خاصية في أول السطر، أو تفكيك كائن/مصفوفة
+  // من مدخل: const {url} = req.query / const [u] = [req.query.url] /
+  // o.url = req.query.url (يُلوَّث الأساس o) / u += req.query.path.
+  // الانتشار حتى الثبات (fixpoint) لا بترتيب الأسطر: const v=u قبل
+  // const u=req... كان يفوت بمرور واحد. كل مرور يضيف اسماً جديداً أو
+  // يتوقف، والسقف 200 يحدّ المرورات.
+  const assignRe = /(?:(?:const|let|var)\s+|^\s*)([A-Za-z_$][\w$]*)(?:\.[A-Za-z_$][\w$]*)?\s*\+?=(?!=)\s*([^;\n]+)/g;
+  const destructureRe = /(?:const|let|var)\s*\{([^}]{1,200})\}\s*=\s*([^;\n]+)/g;
+  const arrayDestructureRe = /(?:const|let|var)\s*\[([^\]]{1,200})\]\s*=\s*([^;\n]+)/g;
+  const assignments = [];
+  for (const line of lines) {
+    let m;
+    assignRe.lastIndex = 0;
+    while ((m = assignRe.exec(line)) !== null) assignments.push([[m[1]], m[2]]);
+    destructureRe.lastIndex = 0;
+    while ((m = destructureRe.exec(line)) !== null) {
+      const names = m[1].split(',').map((part) =>
+        part.split(':').pop().trim().split('=')[0].trim())
+        .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
+      if (names.length) assignments.push([names, m[2]]);
+    }
+    arrayDestructureRe.lastIndex = 0;
+    while ((m = arrayDestructureRe.exec(line)) !== null) {
+      const names = m[1].split(',').map((part) =>
+        part.trim().replace(/^\.\.\./, '').split('=')[0].trim())
+        .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
+      if (names.length) assignments.push([names, m[2]]);
+    }
+  }
+  for (let pass = 0; pass <= 250; pass++) {
+    let changed = false;
+    for (const [names, rhs] of assignments) {
+      if (!rhsTainted(rhs)) continue;
+      for (const name of names) {
+        if (!tainted.has(name)) {
+          addTainted(name);
+          if (tainted.has(name)) changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  // أسماء مستعارة للمصبّ نفسه: const {exec: run} = require(...) أو
+  // const run = cp.exec — الاسم الجديد مصبّ بفئة الأصل (2026-12-26).
+  const SINK_ALIAS_CAT = {
+    fetch: 'SSRF', exec: 'CommandInjection', execSync: 'CommandInjection',
+    spawn: 'CommandInjection', readFile: 'PathTraversal',
+    readFileSync: 'PathTraversal', eval: 'CodeInjection',
+  };
+  const aliasByCat = {};
+  const addAlias = (cat, name) => {
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
+    (aliasByCat[cat] = aliasByCat[cat] || []);
+    if (!aliasByCat[cat].includes(name) && aliasByCat[cat].length < 20) {
+      aliasByCat[cat].push(name);
+    }
+  };
+  for (const line of lines) {
+    const dm = line.match(/(?:const|let|var)\s*\{([^}]{1,200})\}\s*=/);
+    if (dm) {
+      for (const part of dm[1].split(',')) {
+        const kv = part.split(':').map((x) => x.trim());
+        if (kv.length === 2 && SINK_ALIAS_CAT[kv[0]]) addAlias(SINK_ALIAS_CAT[kv[0]], kv[1]);
+      }
+    }
+    const sm = line.match(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[A-Za-z_$][\w$]*\.)?(fetch|exec|execSync|spawn|readFile|readFileSync|eval)\s*;/);
+    if (sm && sm[1] !== sm[2]) addAlias(SINK_ALIAS_CAT[sm[2]], sm[1]);
+  }
+  const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sinkAlt = (base, cat) => '(?:' + [...base,
+    ...(aliasByCat[cat] || []).map(escRe)].join('|') + ')';
+  // وسيط ملفوف/قالب/دمج قبل المتغير: fetch(new URL(u)) وfetch(`${u}`)
+  // وfetch('https://x/'+u) كانت تفوت المصبّ المباشر وحده.
+  const SINK_PREFIX = "(?:new\\s+URL\\s*\\(\\s*|`[^`]*\\$\\{\\s*|['\"`][^'\"`]*['\"`]\\s*\\+\\s*|[A-Za-z_$][\\w$.]*\\(\\s*)?";
+  const SINKS = [
+    ['SSRF', 'عالية', new RegExp(sinkAlt(['fetch', 'axios(?:\\.\\w+)?', 'https?\\.get', 'https?\\.request', 'request', 'urlopen', 'got'], 'SSRF') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'جلب URL من متغير مصدره مدخل مستخدم', 'قائمة سماح مضيفين، حظر عناوين خاصة بعد DNS وكل redirect'],
+    ['CommandInjection', 'عالية', new RegExp('\\b' + sinkAlt(['exec', 'execSync', 'spawn', 'popen', 'system', 'shell_exec'], 'CommandInjection') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'أمر نظام من متغير مدمج/مدخل', 'لا شل: execFile بوسائط منفصلة وقائمة سماح'],
+    ['PathTraversal', 'عالية', new RegExp(sinkAlt(['readFileSync', 'readFile', 'createReadStream', 'sendFile', 'openSync', 'open'], 'PathTraversal') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'مسار ملف من متغير مصدره مدخل', 'معرّف مسموح أو canonicalize وحصر داخل الجذر'],
+    ['SQLi', 'عالية', new RegExp(sinkAlt(['query', 'execute', 'prepare', 'raw'], 'SQLi') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'استعلام من متغير مدمج النص', 'استعلامات مُعاملة/bind دائماً'],
+    ['Auth', 'عالية', new RegExp(sinkAlt(['md5', 'sha1', 'sha256', 'sha512'], 'Auth') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'تجزئة سريعة لمتغير كلمة مرور', 'Argon2/bcrypt مملّحة'],
+    ['CodeInjection', 'عالية', new RegExp('\\b' + sinkAlt(['eval'], 'CodeInjection') + '\\s*\\(\\s*' + SINK_PREFIX + 'VAR\\b'), 'تنفيذ متغير مدخل ككود', 'لا eval على مدخل؛ JSON وتحليل آمن'],
+  ];
+  // مصبّات مُصرَّفة مرة لكل متغير (كانت أسطر×متغيرات×6 إنشاءات RegExp
+  // = 1.8ث على 20k حرفاً محلياً؛ النتائج والعدّ نفسهما، الفرز أخيراً).
+  // مرشح أسطر: كل مصبّ يشترط كلمة مفتاحية حرفية، فخط بلا أيٍّ منها
+  // لا يطابق أي مصبّ — تخطيه لا يغيّر النتائج (فحص 2026-12-26).
+  const sinkLineRe = new RegExp('(fetch|axios|request|https?\\.get|https?\\.request|urlopen|got|exec|spawn|popen|system|shell_exec|readFile|createReadStream|sendFile|open|query|execute|prepare|raw|md5|sha1|sha256|sha512|eval'
+    + Object.values(aliasByCat).flat().map((a) => '|' + escRe(a)).join('') + ')', 'i');
+  const sinkLines = lines.map((line, i) => [line, i]).filter(([line]) =>
+    sinkLineRe.test(line));
+  // ترتيب الأسطر أولاً كما كان: أول 50 معروضة هي الأبكر في الملف.
+  const compiledByVar = [...tainted].map((v) => [v, SINKS.map(([cat, sev, tpl, why, fix]) =>
+    [cat, sev, new RegExp(tpl.source.replace('VAR', v), 'i'), why, fix])]);
+  sinkLines.forEach(([line, i]) => {
+    // متغير غائب من السطر لا يطابق مصبّاً يشترط اسمه — تخطيه مطابق.
+    const words = new Set(line.match(/[A-Za-z_$][\w$]*/g) || []);
+    for (const [v, compiled] of compiledByVar) {
+      if (!words.has(v)) continue;
+      for (const [cat, sev, re, why, fix] of compiled) {
+        if (seen.has(cat + ':' + (i + 1))) continue; // add كان سيُسقطه تكراراً
+        if (re.test(line)) add(cat, sev, i + 1, why, fix, line);
+      }
+    }
+  });
+  findings.sort((a, b) => a.line - b.line);
+  return findings;
+}
+async function toolCodeAudit(env, userId, args) {
+  const action = args && args.action;
+  if (action === 'log') {
+    if (!env.ROUKS_DB) return 'سجل التدقيق غير مربوط بعد (ROUKS_DB).';
+    await ensureSchema(env);
+    const r = await env.ROUKS_DB.prepare(
+      'SELECT filename, findings, finding_count, created_at FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 10'
+    ).bind(userId).all();
+    const rows = (r && r.results) || [];
+    if (!rows.length) return 'سجل أخطاء التدقيق فارغ — أرسل كوداً من موقعك وأطلب فحصه.';
+    return 'سجل أخطاء التدقيق (الأحدث أولاً):\n' + rows.map((row) =>
+      `- ${new Date(row.created_at).toISOString().slice(0, 10)} ${String(row.filename || 'بلا اسم').replace(/[\u0000-\u001f\u007f]+/g, ' ')}: ${row.finding_count} نتيجة\n${row.findings}`).join('\n');
+  }
+  if (action !== 'audit') return 'خطأ: action غير معروف — استخدم audit مع code، أو log لعرض السجل.';
+  const code = argText(args && args.code);
+  if (!code.trim()) return 'خطأ: أرسل الكود المراد تدقيقه في code (مواقعك أنت فقط).';
+  if (code.length > 200000) return `خطأ: الكود ${code.length} حرفاً فوق حد 200000 — قسّمه ملفات وأعد التدقيق، لم يُفحص شيء.`;
+  const filename = argText(args && args.filename).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120);
+  const findings = auditCode(code);
+  const summary = findings.length
+    ? findings.map((f) => `[${f.sev}] ${f.cat} سطر ${f.line}: ${f.why} — الإصلاح: ${f.fix}`).join('\n')
+    : 'لا أنماط ثغرات معروفة في هذا المقتطف — هذا فحص أنماط محلي، لا إثبات سلامة شامل.';
+  const overflowNote = findings.overflow
+    ? `\nتحذير اقتطاع: عُرضت أول 50 نتيجة وهناك ${findings.overflow} نتيجة إضافية فوق السقف لم تُعرض — أصلح هذه وأعد التدقيق.`
+    : '';
+  const taintNote = findings.taintCapped
+    ? '\nتحذير: متغيرات ملوثة فوق سقف التتبع (200) — تتبع الأسماء المستعارة جزئي في هذا الفحص.'
+    : '';
+  // نجاح صادق (2026-12-26): لا ادعاء تسجيل إلا بعد نجاح الإدراج فعلاً.
+  let logged = false;
+  if (env.ROUKS_DB) {
+    try {
+      await ensureSchema(env);
+      const fullSummary = (overflowNote + taintNote).trim()
+        ? (overflowNote + taintNote).trim() + '\n' + summary
+        : summary;
+      const stored = fullSummary.length > 4000
+        ? fullSummary.slice(0, 4000) + '\n…(اقتُطع نص النتائج في السجل عند 4000 حرف؛ العدد الكامل في finding_count)'
+        : fullSummary;
+      await env.ROUKS_DB.prepare(
+        'INSERT INTO audit_log (user_id, filename, findings, finding_count, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(userId, filename, stored, findings.length + findings.overflow, Date.now()).run();
+      logged = true;
+      await env.ROUKS_DB.prepare(
+        'DELETE FROM audit_log WHERE user_id = ? AND id NOT IN (SELECT id FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 100)'
+      ).bind(userId, userId).run();
+    } catch { /* فشل التسجيل لا يكسر التدقيق، لكنه يُبلَّغ بصدق أدناه */ }
+  }
+  const truncated = code.length > 20000
+    ? `\nتحذير: الكود ${code.length} حرفاً وفُحص أول 20000 فقط — الباقي غير مفحوص، لا تدّعِ سلامته.`
+    : '';
+  const logNote = logged
+    ? 'سُجّل في سجل الأخطاء؛ أعد التدقيق بعد الإصلاح لمقارنة ما اختفى بما بقي.'
+    : 'لم يُسجَّل في سجل الأخطاء (قاعدة البيانات غير مربوطة أو فشل الإدراج) — هذه النتائج غير محفوظة للمقارنة.';
+  return `تدقيق ${filename || 'الكود'}: ${findings.length + findings.overflow} نتيجة (فحص أنماط دفاعي محلي، إشارات مراجعة لا إثبات استغلال):\n${summary}${overflowNote}${taintNote}${truncated}\n${logNote}`;
+}
+
 function toolRunCode() {
   return 'تنفيذ الكود غير متاح في خادم Rouks إطلاقاً (رفض صريح موثق): لا عزل آمن لكود غير موثوق داخل Workers وحصة المعالج ضيقة. أستطيع كتابة الكود وشرحه ومراجعته نصاً، وتنفّذه أنت في بيئتك.';
 }
@@ -2892,6 +3175,8 @@ async function runToolInner(env, userId, name, args) {
       return toolReminders(env, userId, args || {});
     case 'crypto_price':
       return toolCryptoPrice(env, args || {});
+    case 'code_audit':
+      return toolCodeAudit(env, userId, args || {});
     case 'run_code':
       return toolRunCode();
     case 'google_services':
@@ -3066,8 +3351,16 @@ export class RouksAgent {
           if (outboundLeaksPrivate(query, dlpSecrets)) {
             searchState = { ok: false, text: 'حُظر البحث: يحمل بيانات خاصة.', sources: [] };
           } else {
-            searchState = await toolWebSearchStructured(this.env, { query });
-            fetchedExternal = true;
+            // بحث قسري خادمي داخل سقف web_search اليومي نفسه — كان
+            // يتجاوز runTool فلا سقف له (2026-12-26). فشل المصدر يردّ.
+            const claim = await claimExternalTool(this.env, this.userId, 'web_search');
+            if (!claim.ok) {
+              searchState = { ok: false, text: 'بلغت حد البحث اليومي المجاني — حاول غداً.', sources: [] };
+            } else {
+              searchState = await toolWebSearchStructured(this.env, { query });
+              if (!searchState.ok) await claim.refund();
+              fetchedExternal = true;
+            }
           }
           if (!searchState.ok) return NO_SOURCE_REPLY;
           lastToolResult = searchState.text;
@@ -3130,10 +3423,19 @@ export class RouksAgent {
           // عطل أداة لا يقتل الدور (W-05): يعود نتيجة صادقة للنموذج.
           try {
             if (call.tool === 'web_search') {
-              const structured = await toolWebSearchStructured(this.env, call.args);
-              if (retrieval && !searchState) searchState = structured;
-              result = structured.ok ? structured.text
-                : structured.text + ' صرّح أن البحث لم يعمل.';
+              const claim = await claimExternalTool(this.env, this.userId, 'web_search');
+              if (!claim.ok) {
+                result = 'بلغت حد هذه الأداة اليومي المجاني — حاول غداً.';
+                if (retrieval && !searchState) {
+                  searchState = { ok: false, text: result, sources: [] };
+                }
+              } else {
+                const structured = await toolWebSearchStructured(this.env, call.args);
+                if (!structured.ok) await claim.refund();
+                if (retrieval && !searchState) searchState = structured;
+                result = structured.ok ? structured.text
+                  : structured.text + ' صرّح أن البحث لم يعمل.';
+              }
             } else {
               result = await runTool(this.env, this.userId, call.tool, call.args);
             }
@@ -3500,7 +3802,7 @@ export class RouksConnGate {
     }
     const bucket = new Date().toISOString().slice(0, 16);
     if (bucket !== this.bucket) { this.bucket = bucket; this.count = 0; }
-    this.count += 1; // ذرّي: قبل أي await في هذا المسار
+    this.count = Math.min(this.count + 1, GLOBAL_CONN_PER_MIN + 1); // ذرّي قبل أي await، ومسقوف ضد فيضان
     const count = this.count;
     if (count <= GLOBAL_CONN_PER_MIN + 1) {
       try {
@@ -3620,8 +3922,31 @@ function bridgeJson(obj, status = 200) {
 
 // canonicalization لعنوان IP عند الحد: صيغة واحدة للمفتاح في كل مخزن.
 function canonicalIp(ip) {
-  return String(ip || 'unknown').trim().toLowerCase()
-    .replace(/^\[|\]$/g, '').replace(/%.*$/, '').replace(/\.+$/, '') || 'unknown';
+  // صيغة واحدة فعلاً (فحص 2026-12-26): mapped-v6 والأصفار البادئة
+  // وصيغ v6 المضغوطة/الموسعة كانت مفاتيح معدل منفصلة لعنوان واحد.
+  let s = String(ip || 'unknown').trim().toLowerCase()
+    .replace(/^\[|\]$/g, '').replace(/%.*$/, '').replace(/\.+$/, '');
+  if (!s) return 'unknown';
+  const mapped = s.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) s = mapped[1];
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) {
+    return s.split('.').map((part) => String(Number(part))).join('.');
+  }
+  if (s.includes(':')) {
+    const halves = s.split('::');
+    if (halves.length > 2) return s;
+    const parse = (part) => (part === '' ? [] : part.split(':'));
+    let groups = halves.length === 2
+      ? [...parse(halves[0]), ...Array(Math.max(0, 8 - parse(halves[0]).length - parse(halves[1]).length)).fill('0'), ...parse(halves[1])]
+      : parse(s);
+    if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return s;
+    const nums = groups.map((g) => parseInt(g, 16));
+    if (nums.slice(0, 5).every((n) => n === 0) && nums[5] === 0xffff) {
+      return [nums[6] >> 8, nums[6] & 255, nums[7] >> 8, nums[7] & 255].join('.');
+    }
+    return nums.map((n) => n.toString(16)).join(':');
+  }
+  return s;
 }
 
 // سقف فضاء مفاتيح المعدل بإخلاء عادل: المنتهي أولاً ثم الأقدم دفعةً.
@@ -3656,7 +3981,7 @@ async function bridgeRateLimited(env, ip) {
       const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
       const bucket = `bridge:${hash}:${new Date().toISOString().slice(0, 16)}`;
       const row = await env.ROUKS_DB.prepare(
-        'INSERT INTO global_limits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1 RETURNING count'
+        'INSERT INTO global_limits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = MIN(count + 1, 61) RETURNING count'
       ).bind(bucket).first();
       if (row && typeof row.count === 'number') return row.count > 60;
     } catch { /* سقوط لاحتياطي العزل */ }
@@ -3725,8 +4050,12 @@ function bytesToB64(bytes) {
   return btoa(bin);
 }
 function isValidB64(text, maxChars) {
-  return typeof text === 'string' && text.length > 0
-    && text.length <= maxChars && /^[A-Za-z0-9+/]+={0,2}$/.test(text);
+  // طول %4==1 مستحيل في base64، وحشو بلا طول مضاعف 4 فاسد — كانا
+  // يمران للوسائط فيحرقان حصة نموذج على مدخل ميت (فحص 2026-12-26).
+  if (typeof text !== 'string' || !text || text.length > maxChars) return false;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return false;
+  const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+  return pad ? text.length % 4 === 0 : text.length % 4 !== 1;
 }
 // قراءة جسم JSON بسقف بايتات فعلي أثناء القراءة (لا بعدها).
 async function readJsonBody(request, maxChars) {
@@ -3870,6 +4199,17 @@ async function sendPushToAll(env, payload, onlyUserId = null) {
   });
   for (const sub of subs) {
     try {
+      // إعادة تحقق عند الإرسال لا الاشتراك فقط: منفذ/خاص/rebinding
+      // تغيّر بعد الحفظ لا يحوّل VAPID JWT إلى طلب SSRF.
+      let pu;
+      try { pu = new URL(sub.endpoint); } catch { result.failed += 1; continue; }
+      if (pu.protocol !== 'https:' || pu.username || pu.password || pu.port
+        || isPrivateHost(canonicalHost(pu.hostname))) {
+        result.failed += 1; continue;
+      }
+      try {
+        if (await hostDnsPrivate(pu.hostname)) { result.failed += 1; continue; }
+      } catch { result.failed += 1; continue; }
       const jwt = await vapidJwt(env, sub.endpoint);
       const body = await encryptPushPayload(sub, payloadText);
       const res = await fetch(sub.endpoint, {
@@ -3913,7 +4253,7 @@ async function savePushSubscription(env, userId, sub) {
   if (!endpoint || endpoint.length > 1000) return { error: 'invalid endpoint' };
   let u;
   try { u = new URL(endpoint); } catch { return { error: 'invalid endpoint' }; }
-  if (u.protocol !== 'https:' || u.username || u.password
+  if (u.protocol !== 'https:' || u.username || u.password || u.port
     || isPrivateHost(canonicalHost(u.hostname))) {
     return { error: 'invalid endpoint' };
   }
@@ -3969,9 +4309,17 @@ async function claimMediaQuota(env, userId, kind) {
   const day = new Date().toISOString().slice(0, 10);
   const userKey = `media:${kind}:${day}:${await hashUserKey(userId)}`;
   const globalKey = `media:all:${day}`;
-  if (!(await claimCounter(env, userKey, cap))) return null;
-  if (!(await claimCounter(env, globalKey, MEDIA_GLOBAL_CAP))) {
-    await refundCounterKey(env, userKey);
+  let userClaimed = false;
+  try {
+    if (!(await claimCounter(env, userKey, cap))) return null;
+    userClaimed = true;
+    if (!(await claimCounter(env, globalKey, MEDIA_GLOBAL_CAP))) {
+      await refundCounterKey(env, userKey);
+      return null;
+    }
+  } catch {
+    // عطل D1 وسط المطالبة: ردّ الجزئي وفشل مغلق (429) لا رمي 500
+    if (userClaimed) await refundCounterKey(env, userKey);
     return null;
   }
   return { keys: [userKey, globalKey] };
@@ -4080,7 +4428,7 @@ async function handleApi(request, env, url, ctx) {
 }
 function prepareMediaInput(kind, body) {
   if (kind === 'transcribe') {
-    const mime = argText(body.mime).trim().toLowerCase();
+    const mime = argText(body.mime).trim().toLowerCase().split(';')[0].trim();
     if (!['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg',
       'audio/wav', 'audio/x-m4a', 'audio/aac'].includes(mime)) {
       throw new Error('unsupported audio type');
@@ -4107,7 +4455,7 @@ function prepareMediaInput(kind, body) {
     return { prompt };
   }
   if (kind === 'vision') {
-    const mime = argText(body.mime).trim().toLowerCase();
+    const mime = argText(body.mime).trim().toLowerCase().split(';')[0].trim();
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
       throw new Error('unsupported image type');
     }
@@ -4135,7 +4483,7 @@ function prepareMediaInput(kind, body) {
       if (!f || typeof f !== 'object' || Array.isArray(f)) {
         throw new Error('invalid video frame');
       }
-      const mime = argText(f.mime).trim().toLowerCase();
+      const mime = argText(f.mime).trim().toLowerCase().split(';')[0].trim();
       if (mime !== 'image/jpeg') throw new Error('video frames must be jpeg');
       if (!isValidB64(f.image_base64, VIDEO_FRAME_B64_MAX_CHARS)) {
         throw new Error('video frame missing or too large (max ~300KB each)');
@@ -4640,13 +4988,9 @@ async function handleBridge(request, env, url, ctx) {
 }
 
 async function readBridgeBody(request) {
-  let raw = '';
-  try { raw = await request.text(); } catch { return null; }
-  if (!raw || raw.length > BRIDGE_BODY_MAX_CHARS) return null;
-  try {
-    const obj = JSON.parse(raw);
-    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : null;
-  } catch { return null; }
+  // قراءة متدفقة بسقف أثناء القراءة (كانت request.text() كاملة في
+  // الذاكرة قبل فحص الطول — جسم ضخم/صامت يعلّق أو يضخّم الذاكرة).
+  return readJsonBody(request, BRIDGE_BODY_MAX_CHARS);
 }
 
 // حد معدل اتصالات لكل IP في العزل (F-04): اتصال دردشة واحد كل ثانيتين

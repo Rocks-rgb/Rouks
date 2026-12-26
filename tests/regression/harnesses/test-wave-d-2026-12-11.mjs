@@ -539,7 +539,9 @@ console.log('== تذكيرات ==');
     "INSERT INTO reminders (user_id, text, due_at, repeat, tz, status, created_at) VALUES ('u1', 'دواء الصباح', ?, 'daily', 'Africa/Khartoum', 'pending', ?)"
   ).run(past, past);
   const pushes = [];
-  installNet([['push.example', (u) => { pushes.push(u); return new Response(null, { status: 201 }); }]]);
+  // dohOk أولاً: إعادة تحقق DNS عند إرسال push (2026-12-26)، ورابط
+  // DoH يحمل push.example في الاستعلام فلا يُحسب push.
+  installNet([dohOk, ['push.example', (u) => { pushes.push(u); return new Response(null, { status: 201 }); }]]);
   const ctx = fakeCtx();
   await W.default.scheduled({ cron: '*/5 * * * *' }, env, ctx);
   await Promise.all(ctx._waits || []);

@@ -515,6 +515,12 @@ async function decryptPush(subPrivJwk, authSecretB64, bodyBytes) {
   const pushCalls = [];
   let pushStatus = 201;
   globalThis.fetch = async (url, init = {}) => {
+    // إعادة تحقق DNS عند الإرسال (2026-12-26) ليست push نفسه
+    if (String(url).includes('cloudflare-dns.com')) {
+      return new Response(JSON.stringify({
+        Answer: [{ type: 1, data: '93.184.216.34' }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     pushCalls.push({ url: String(url), init });
     return new Response(null, { status: pushStatus });
   };

@@ -408,6 +408,145 @@ console.log('== auth-check ==');
     (await W.default.fetch(bridgeReq('/bridge/summary', { token: TEST_TOKEN }), env)).status === 200);
 }
 
+// ================= CORS / push SSRF / حدود جسم وحصة (2026-12-26) =================
+console.log('== CORS وpush وحدود ==');
+{
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const evilPre = await W.default.fetch(new Request('https://rouks.test/api/push/status', {
+    method: 'OPTIONS', headers: { Origin: 'https://evil.example' },
+  }), env);
+  check('CORS preflight أصل غريب ← 403 بلا ACAO',
+    evilPre.status === 403 && !evilPre.headers.get('access-control-allow-origin'));
+  const goodPre = await W.default.fetch(new Request('https://rouks.test/api/push/status', {
+    method: 'OPTIONS', headers: { Origin: 'https://rouks.pages.dev' },
+  }), env);
+  check('CORS preflight أصل التطبيق ← 204 ACAO دقيق بلا credentials',
+    goodPre.status === 204
+    && goodPre.headers.get('access-control-allow-origin') === 'https://rouks.pages.dev'
+    && !goodPre.headers.get('access-control-allow-credentials'));
+  const evilRes = await W.default.fetch(new Request('https://rouks.test/bridge/summary', {
+    headers: { Origin: 'https://evil.example', Authorization: `Bearer ${TEST_TOKEN}`,
+      'CF-Connecting-IP': `10.3.0.${ipSeq++ & 255}` },
+  }), env);
+  check('CORS رد فعلي لأصل غريب بلا ACAO',
+    evilRes.status === 200 && !evilRes.headers.get('access-control-allow-origin'));
+}
+{
+  // اشتراك push لمنفذ غير قياسي = SSRF بتوكن VAPID — يُرفض قبل DNS/حفظ
+  const W = await freshWorker();
+  installNet([dohOk]);
+  const env = makeEnv(W);
+  const keys = {
+    p256dh: Buffer.alloc(65, 7).toString('base64url'),
+    auth: Buffer.alloc(16, 9).toString('base64url'),
+  };
+  const subReq = (endpoint) => new Request('https://rouks.test/api/push/subscribe', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${TEST_TOKEN}`, 'content-type': 'application/json',
+      'CF-Connecting-IP': `10.4.0.${ipSeq++ & 255}` },
+    body: JSON.stringify({ subscription: { endpoint, keys } }),
+  });
+  const badPort = await W.default.fetch(subReq('https://push.example:8443/send'), env);
+  check('push endpoint منفذ 8443 ← 400', badPort.status === 400, badPort.status);
+  const goodSub = await W.default.fetch(subReq('https://push.example/send'), env);
+  check('push endpoint قياسي ← 200', goodSub.status === 200, goodSub.status);
+}
+{
+  // جسم جسر متدفق فوق السقف ثم صامت: القراءة المسقوفة تلغي وترد 400،
+  // لا تنتظر الجسم كاملاً في الذاكرة (readBridgeBody كانت request.text()).
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  let controller;
+  const stream = new ReadableStream({
+    start(c) { controller = c; c.enqueue(new TextEncoder().encode('x'.repeat(40000))); },
+  });
+  const req = new Request('https://rouks.test/bridge/ideas', {
+    method: 'POST', duplex: 'half', body: stream,
+    headers: { Authorization: `Bearer ${TEST_TOKEN}`, 'content-type': 'application/json',
+      'CF-Connecting-IP': `10.5.0.${ipSeq++ & 255}` },
+  });
+  const outcome = await Promise.race([
+    W.default.fetch(req, env).then((r) => r.status),
+    new Promise((r) => setTimeout(() => r('timeout'), 3000)),
+  ]);
+  try { controller.error(new Error('test cleanup')); } catch { /* أُغلق */ }
+  check('جسم جسر متدفق cap+1 صامت ← 400 بلا انتظار الكل', outcome === 400, outcome);
+}
+{
+  // مطالبة وسائط: نجاح عدّاد المستخدم ثم عطل العدّاد العالمي لا يرمي
+  // ولا يحرق حصة المستخدم (ردّ المطالبة الجزئية، fail closed 429).
+  const W = await freshWorker();
+  const env = makeEnv(W);
+  const realDb = env.ROUKS_DB;
+  env.ROUKS_DB = {
+    prepare(sql) {
+      const stmt = realDb.prepare(sql);
+      const origBind = stmt.bind.bind(stmt);
+      stmt.bind = (...a) => {
+        origBind(...a);
+        if (typeof a[0] === 'string' && a[0].startsWith('media:all:')) {
+          stmt.first = async () => { throw new Error('D1 boom'); };
+        }
+        return stmt;
+      };
+      return stmt;
+    },
+  };
+  let status = 'threw';
+  try {
+    const res = await W.default.fetch(new Request('https://rouks.test/api/media/tts', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TEST_TOKEN}`, 'content-type': 'application/json',
+        'CF-Connecting-IP': `10.6.0.${ipSeq++ & 255}` },
+      body: JSON.stringify({ text: 'hello world' }),
+    }), env);
+    status = res.status;
+  } catch { /* قبل الإصلاح يرمي */ }
+  const burned = (() => {
+    try {
+      return realDb.db.prepare(
+        "SELECT COALESCE(SUM(count),0) AS c FROM global_limits WHERE day LIKE 'media:tts:%'").get().c;
+    } catch { return -1; }
+  })();
+  check('عطل مطالبة وسائط جزئية ← 429 وحصة مستخدم مردودة',
+    status === 429 && burned === 0, `${status} burned=${burned}`);
+}
+{
+  // fetch_url/web_search داخل سقف الأدوات الخارجية اليومي (كانا خارجه):
+  // عدّاد عالمي ممتلئ ← رفض قبل أي جلب/بحث خارجي.
+  const today = new Date().toISOString().slice(0, 10);
+  const W = await freshWorker();
+  installNet([groqText('أهلاً')]);
+  const env = makeEnv(W, { groq: true, owner: 'o1' });
+  await chat(W, env, 'o1', 'سلام'); // إنشاء المخطط
+  installNet([dohOk, groqToolOnce('fetch_url', { url: 'https://example.com/page' }),
+    ['example.com/page', () => new Response('<html>hi</html>', { status: 200 })]]);
+  env.ROUKS_DB.db.prepare(
+    'INSERT INTO global_limits (day, count) VALUES (?, 400) ON CONFLICT(day) DO UPDATE SET count = 400')
+    .run(`tool:all:${today}`);
+  const beforeFetch = net.calls.length;
+  const rFetch = await chat(W, env, 'o1', 'اجلب الرابط');
+  check('fetch_url فوق السقف العالمي ← رفض بلا جلب',
+    rFetch.text.includes('بلغت حد')
+    && !net.calls.slice(beforeFetch).some((c) => c.url.includes('example.com/page')),
+    rFetch.text);
+  const W2 = await freshWorker();
+  installNet([groqText('أهلاً')]);
+  const env2 = makeEnv(W2, { groq: true, owner: 'o1' });
+  await chat(W2, env2, 'o1', 'سلام');
+  installNet([groqToolOnce('web_search', { query: 'أخبار اليوم' }),
+    ['lite.duckduckgo.com', () => new Response('<html></html>', { status: 200 })]]);
+  env2.ROUKS_DB.db.prepare(
+    'INSERT INTO global_limits (day, count) VALUES (?, 400) ON CONFLICT(day) DO UPDATE SET count = 400')
+    .run(`tool:all:${today}`);
+  const rSearch = await chat(W2, env2, 'o1', 'ابحث لي عن أخبار');
+  check('web_search فوق السقف العالمي ← رفض بلا بحث خارجي',
+    (rSearch.text.includes('بلغت حد') || rSearch.text.includes('لا أعرف'))
+    && !net.calls.some((c) => c.url.includes('duckduckgo')),
+    rSearch.text);
+}
+
 // ================= عميل مشحون: ثوابت سلامة =================
 console.log('== عميل ==');
 check('العميل: صفر ?token= في الرابط', !mainSrc.includes('?token='));

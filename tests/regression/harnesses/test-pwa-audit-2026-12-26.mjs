@@ -26,19 +26,22 @@ check('أصول Vite المُجزّأة immutable', /\/assets\/\*\s*\n\s*Cache-C
 
 const manifest = JSON.parse(read('public/manifest.json'));
 const icon = (sizes, purpose) => manifest.icons.find((i) => i.sizes === sizes && i.purpose === purpose);
-check('manifest: PNG 192 any + 512 any + 512 maskable',
-  icon('192x192', 'any')?.type === 'image/png' && icon('512x512', 'any')?.type === 'image/png'
-  && icon('512x512', 'maskable')?.type === 'image/png');
-for (const i of manifest.icons.filter((x) => x.type === 'image/png')) {
+// قناة دفع GitHub نصية فقط: الأيقونات PNG حقيقية مغلفة داخل SVG نصية
+check('manifest: أيقونات 192 any + 512 any + 512 maskable',
+  icon('192x192', 'any')?.type === 'image/svg+xml' && icon('512x512', 'any')?.type === 'image/svg+xml'
+  && icon('512x512', 'maskable')?.type === 'image/svg+xml');
+for (const i of manifest.icons.filter((x) => x.sizes !== 'any')) {
   const p = join(root, 'public', i.src.replace(/^\//, ''));
-  const buf = existsSync(p) ? readFileSync(p) : Buffer.alloc(0);
+  const svg = existsSync(p) ? readFileSync(p, 'utf8') : '';
+  const b64 = (svg.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/) || [])[1] || '';
+  const buf = Buffer.from(b64, 'base64');
   const dims = buf.length > 24 ? `${buf.readUInt32BE(16)}x${buf.readUInt32BE(20)}` : 'missing';
-  check(`أيقونة ${i.src} موجودة بأبعاد ${i.sizes}`, dims === i.sizes);
+  check(`أيقونة ${i.src} PNG مضمنة بأبعاد ${i.sizes}`, dims === i.sizes);
 }
 check('manifest: id/scope/lang/dir', manifest.id === '/' && manifest.scope === '/' && manifest.lang === 'ar' && manifest.dir === 'rtl');
 const index = read('index.html');
 check('theme-color في index يطابق manifest', index.includes(`name="theme-color" content="${manifest.theme_color}"`));
-check('apple-touch-icon PNG', /rel="apple-touch-icon"[^>]*icon-192\.png/.test(index));
+check('apple-touch-icon', /rel="apple-touch-icon"[^>]*icon-192\.svg/.test(index));
 
 const main = read('src/main.js');
 check('حقل الرسالة له اسم وصول', /id="msg-input"[^>]*aria-label=/.test(main));

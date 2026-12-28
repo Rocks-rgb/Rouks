@@ -453,6 +453,51 @@ console.log('== CORS وpush وحدود ==');
   check('push endpoint قياسي ← 200', goodSub.status === 200, goodSub.status);
 }
 {
+  // حد ملكية push (2026-12-28): رمز جهاز لا يسرق/يحذف اشتراك غيره
+  // ولا يرى عدّاده؛ الرئيسي يعيد الإسناد ويحذف بنطاق user_id.
+  const W = await freshWorker();
+  installNet([dohOk]);
+  const env = makeEnv(W);
+  const created = await W.default.fetch(bridgeReq('/bridge/devices', {
+    method: 'POST', token: TEST_TOKEN, body: { label: 'b', user_id: 'user-b' },
+  }), env);
+  const devB = (await created.json()).token;
+  const keys = {
+    p256dh: Buffer.alloc(65, 7).toString('base64url'),
+    auth: Buffer.alloc(16, 9).toString('base64url'),
+  };
+  const endpoint = 'https://push.example/sub/victim';
+  const subA = await W.default.fetch(bridgeReq('/api/push/subscribe', {
+    method: 'POST', token: TEST_TOKEN,
+    body: { user_id: 'user-a', subscription: { endpoint, keys } },
+  }), env);
+  const steal = await W.default.fetch(bridgeReq('/api/push/subscribe', {
+    method: 'POST', token: devB, body: { subscription: { endpoint, keys } },
+  }), env);
+  const owner = env.ROUKS_DB.db.prepare(
+    'SELECT user_id FROM push_subscriptions').get();
+  check('push: جهاز لا يسرق اشتراك غيره ← 400 والمالك ثابت',
+    subA.status === 200 && steal.status === 400 && owner.user_id === 'user-a',
+    `${subA.status}/${steal.status}/${owner && owner.user_id}`);
+  const statusB = await (await W.default.fetch(
+    bridgeReq('/api/push/status', { token: devB }), env)).json();
+  check('push: حالة جهاز تعدّ اشتراكاته وحده (0 لا 1)',
+    statusB.subscriptions === 0, JSON.stringify(statusB));
+  const unsubB = await (await W.default.fetch(bridgeReq('/api/push/unsubscribe', {
+    method: 'POST', token: devB, body: { endpoint },
+  }), env)).json();
+  check('push: جهاز لا يحذف اشتراك غيره (removed=0 وبقي الصف)',
+    unsubB.removed === 0
+    && env.ROUKS_DB.db.prepare('SELECT COUNT(*) c FROM push_subscriptions').get().c === 1,
+    JSON.stringify(unsubB));
+  const unsubMaster = await (await W.default.fetch(
+    bridgeReq('/api/push/unsubscribe', {
+      method: 'POST', token: TEST_TOKEN, body: { endpoint, user_id: 'user-a' },
+    }), env)).json();
+  check('push: رئيسي بنطاق user_id يحذف اشتراكه (removed=1)',
+    unsubMaster.removed === 1, JSON.stringify(unsubMaster));
+}
+{
   // جسم جسر متدفق فوق السقف ثم صامت: القراءة المسقوفة تلغي وترد 400،
   // لا تنتظر الجسم كاملاً في الذاكرة (readBridgeBody كانت request.text()).
   const W = await freshWorker();

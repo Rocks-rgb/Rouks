@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '../../..'); // publish/
+// publish/ سواء شُغّل من tests/regression/harnesses أو من files/ محلياً
+const root = ['../../..', '../publish'].map((c) => join(here, c))
+  .find((c) => existsSync(join(c, 'public/_headers'))) || join(here, '../../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 let pass = 0, fail = 0;
 const check = (name, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'ok' : 'FAIL'} - ${name}`); };
@@ -22,6 +24,12 @@ check("worker-src/manifest-src 'self'", directive('worker-src').join() === "'sel
 check('script-src يبقى self فقط', directive('script-src').join() === "'self'");
 check('Permissions-Policy: ميكروفون للذات فقط، كاميرا/موقع مغلقان',
   /microphone=\(self\)/.test(headers) && /camera=\(\)/.test(headers) && /geolocation=\(\)/.test(headers));
+check('sw.js/manifest بلا كاش HTTP قديم (must-revalidate)',
+  /\/sw\.js\s*\n\s*Cache-Control: public, max-age=0, must-revalidate/.test(headers)
+  && /\/manifest\.json\s*\n\s*Cache-Control: public, max-age=0, must-revalidate/.test(headers));
+check('SW لا يخزّن icon-192.png (لا يصل نصياً فيرجع HTML حياً)',
+  !read('public/sw.js').includes('icon-192.png')
+  && read('public/sw.js').includes("'/icon-192.svg'"));
 check('أصول Vite المُجزّأة immutable', /\/assets\/\*\s*\n\s*Cache-Control: public, max-age=31536000, immutable/.test(headers));
 
 const manifest = JSON.parse(read('public/manifest.json'));

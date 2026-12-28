@@ -1,8 +1,8 @@
 // Rouks service worker (F-21) — كان هذا الملف نسخة من المانيفست خطأً،
 // فلا عمل دون اتصال فعلياً. الآن: ثابت الموقع في ذاكرة مؤقتة، والتنقل
 // شبكة أولاً مع رجوع للمخزّن، وطلبات الخادم (WebSocket/API) لا تُمس.
-const CACHE = 'rouks-v4';
-const CORE = ['/', '/index.html', '/manifest.json', '/face.svg', '/icon-192.png'];
+const CACHE = 'rouks-v5';
+const CORE = ['/', '/index.html', '/manifest.json', '/face.svg', '/icon-192.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -66,7 +66,7 @@ self.addEventListener('push', (event) => {
   const body = typeof data.body === 'string' ? data.body.slice(0, 240) : '';
   const url = safeSameOriginPath(data.url);
   event.waitUntil(self.registration.showNotification(title, {
-    body, icon: '/icon-192.png', badge: '/icon-192.png', dir: 'rtl', lang: 'ar',
+    body, icon: '/icon-192.svg', badge: '/icon-192.svg', dir: 'rtl', lang: 'ar',
     data: { url },
   }));
 });

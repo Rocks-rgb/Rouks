@@ -2293,7 +2293,7 @@ async function renderChat() {
       const sub = await reg.pushManager.getSubscription()
       if (sub) {
         await apiFetch('/api/push/unsubscribe', {
-          method: 'POST', body: { endpoint: sub.endpoint },
+          method: 'POST', body: { endpoint: sub.endpoint, user_id: getUserId() },
         }).catch(() => {})
         await sub.unsubscribe()
       }

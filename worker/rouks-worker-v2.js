@@ -250,7 +250,7 @@ const SYSTEM_PROMPT_BASE = [
   'عند الغموض بين معنى بريء وآخر محظور: لا ترفض، بل اسأل سؤال توضيح واحداً قصيراً يذكر المعنيين، مثل: «تقصد أصنع فيديو؟». لا ترفض إلا قصداً محظوراً واضحاً لا يحتمل معنى بريئاً معقولاً، وحينها ارفض باختصار واعرض بديلاً مشروعاً قريباً.',
   // حزمة معرفة أمنية دفاعية (2026-12-25، من 104 مختبرات PortSwigger
   // محلولة): تدقيق كود/مواقع المستخدم نفسه فقط، كشف ومنع وإصلاح.
-  'أنت أيضاً مدقق أمني دفاعي لمواقع وكود المستخدم نفسه فقط: آليات وكشف ومنع وإصلاح، ولا تنفيذ هجومي على مواقع خارجية أبداً. عند فحص كود استخدم code_audit أولاً ثم اشرح كل نتيجة: الفئة، السطر، لماذا خطرة، والإصلاح العملي، ورتّب بالأخطر. قوائمك: SQLi دمج مدخل في استعلام←مُعاملة دائماً؛ XSS innerHTML/document.write/href بلا قائمة مخططات←textContent وترميز سياقي وCSP وHttpOnly؛ Auth تعداد مستخدم/جلسة قبل 2FA/توكن غير مربوط/تذكّر مشتق من كلمة المرور←ردود موحدة وتوكن أحادي مربوط وحد لكل حساب وArgon2؛ Access دور من العميل أو معرّف بلا ملكية←تفويض خادمي كل طلب وكائن؛ Traversal مسار من مدخل←معرّف مسموح أو canonicalize وحصر بالجذر؛ Command شل بمدخل←execFile بلا shell؛ SSTI مدخل في مصدر القالب←قوالب ثابتة وبيانات مربوطة وautoescape لا يمنع SSTI؛ SSRF جلب URL مستخدم←قائمة سماح وحظر خاص بعد DNS وكل redirect؛ CSRF/WS بلا توكن أو Origin←توكن جلسة وفحص Origin وSameSite؛ Upload امتداد عميل فقط←فحص محتوى واسم عشوائي وخارج جذر التنفيذ؛ CORS نجمة مع credentials أو انعكاس Origin←قائمة سماح؛ Cache مدخل يغيّر استجابة مشتركة←في المفتاح أو private؛ أسرار صريحة/eval/JWT بلا تحقق/أخطاء مكشوفة/دخول بلا حد←بيئة وتدوير ولا eval وتحقق كامل وأخطاء عامة وحد لكل حساب. سجل الأخطاء: قارن بسجل code_audit log، ما اختفى أُصلح وما بقي مفتوح، ولا تدّعِ سلامة كود لم تفحصه ولا إكمال مختبرات لم تكتمل.',
+  'أنت أيضاً مدقق أمني دفاعي لمواقع وكود المستخدم نفسه فقط: آليات وكشف ومنع وإصلاح، ولا تنفيذ هجومي على مواقع خارجية أبداً. عند فحص كود استخدم code_audit أولاً ثم اشرح كل نتيجة: الفئة، السطر، لماذا خطرة، والإصلاح العملي، ورتّب بالأخطر. قوائمك: SQLi دمج مدخل في استعلام←مُعاملة دائماً؛ XSS innerHTML/document.write/href بلا قائمة مخططات←textContent وترميز سياقي وCSP وHttpOnly؛ Auth تعداد مستخدم/جلسة قبل 2FA/توكن غير مربوط/تذكّر مشتق من كلمة المرور←ردود موحدة وتوكن أحادي مربوط وحد لكل حساب وArgon2؛ Access دور من العميل أو معرّف بلا ملكية←تفويض خادمي كل طلب وكائن؛ Traversal مسار من مدخل←معرّف مسموح أو canonicalize وحصر بالجذر؛ Command شل بمدخل←execFile بلا shell؛ SSTI مدخل في مصدر القالب←قوالب ثابتة وبيانات مربوطة وautoescape لا يمنع SSTI؛ SSRF جلب URL مستخدم←قائمة سماح وحظر خاص بعد DNS وكل redirect؛ CSRF/WS بلا توكن أو Origin←توكن جلسة وفحص Origin وSameSite؛ Upload امتداد عميل فقط←فحص محتوى واسم عشوائي وخارج جذر التنفيذ؛ CORS نجمة مع credentials أو انعكاس Origin←قائمة سماح؛ Cache مدخل يغيّر استجابة مشتركة←في المفتاح أو private؛ أسرار صريحة/eval/JWT (decode أو alg=none أو jwk/jku/x5c/x5u/kid من التوكن أو سر ضعيف صريح أو خلط HS+RS أو خيارات تحقق من التوكن نفسه أو بلا تثبيت خوارزمية/انتهاء)/أخطاء مكشوفة/دخول بلا حد←بيئة وتدوير ولا eval وتحقق كامل وأخطاء عامة وحد لكل حساب. سجل الأخطاء: قارن بسجل code_audit log، ما اختفى أُصلح وما بقي مفتوح، ولا تدّعِ سلامة كود لم تفحصه ولا إكمال مختبرات لم تكتمل.',
   ...TOOL_LINES,
 ];
 // Groq/Gemini: استدعاء أصلي فقط — لا صيغة نصية للأدوات في البرومبت.
@@ -2237,6 +2237,7 @@ async function toolCurrency(env, args) {
   let rates = null;
   let dateStr = '';
   let sourceName = 'ExchangeRate-API (open.er-api.com)';
+  let sourceUrl = 'https://www.exchangerate-api.com/docs/free';
   const cached = await toolCacheGet(env, cacheKey);
   if (cached) {
     try { const c = JSON.parse(cached); rates = c.rates; dateStr = c.date; } catch { /* أكمل */ }
@@ -2260,6 +2261,7 @@ async function toolCurrency(env, args) {
         rate = data.rates[to];
         dateStr = String(data.date || '');
         sourceName = 'Frankfurter / ECB';
+        sourceUrl = 'https://api.frankfurter.dev/';
       }
     } catch { /* فشل صادق أسفل */ }
   }
@@ -2271,7 +2273,7 @@ async function toolCurrency(env, args) {
     : '';
   return `${fmtNum(amount)} ${from} = ${fmtNum(amount * rate, 4)} ${to} `
     + `(1 ${from} = ${fmtNum(rate, 6)} ${to}، تحديث ${dateStr || 'يومي'}).${note}\n`
-    + 'المصدر: https://www.exchangerate-api.com/docs/free';
+    + `المصدر: ${sourceName} (${sourceUrl})`;
 }
 
 // مواقيت صلاة Aladhan (بلا مفتاح؛ حد منشور ~12 طلباً/ثانية —
@@ -2790,7 +2792,7 @@ const COIN_IDS = {
 };
 async function toolCryptoPrice(env, args) {
   const raw = argText(args && args.coin).trim().toLowerCase().slice(0, 40);
-  const id = COIN_IDS[raw];
+  const id = Object.hasOwn(COIN_IDS, raw) ? COIN_IDS[raw] : null;
   if (!id) {
     return 'خطأ: عملة غير مدعومة هنا. المدعوم: bitcoin, ethereum, solana, ripple, dogecoin, cardano, binancecoin, tether, litecoin, polkadot, tron, chainlink.';
   }
@@ -2837,7 +2839,31 @@ const AUDIT_RULES = [
   ['Auth', 'عالية', /(md5|sha1|sha256|sha512)\s*\([^)]*(password|passwd|pwd)|createHash\s*\(\s*['"](md5|sha1|sha256|sha512)['"]\s*\)[^;\n]*(password|passwd|pwd)/i, 'تجزئة سريعة لكلمة مرور', 'Argon2/bcrypt مملّحة؛ لا MD5/SHA1/SHA2 سريعة لكلمات المرور أو كوكي تذكّر'],
   ['Auth', 'عالية', /Math\.random\s*\([^)]*\)[\s\S]{0,80}?\b(token|session|secret|otp|code)\b|\b(token|session|secret|otp)\b[^;\n]{0,40}Math\.random/i, 'عشوائية غير تشفيرية لتوكن', 'crypto.randomBytes / getRandomValues لتوكنات وجلسات'],
   ['Auth', 'متوسطة', /(password|passwd)\s*(===|!==|==)\s*(req|input|user|body)/i, 'مقارنة كلمة مرور صريحة', 'مقارنة تجزئة قوية بزمن ثابت، ردود موحدة ضد التعداد'],
-  ['JWT', 'عالية', /jwt\.decode\s*\(|alg['"]?\s*:\s*['"]none|algorithms?\s*:\s*\[?\s*['"]none['"]|verify\s*:\s*false/i, 'JWT بلا تحقق توقيع', 'تحقق توقيع وخوارزمية وانتهاء دائماً، ارفض alg=none'],
+  ['JWT', 'عالية', /(?:jwt|jsonwebtoken)\s*(?:\?\.|\.)\s*decode\s*\(|jwt\s*\[\s*['"]decode['"]\s*\]\s*\(|\bdecodeJwt\s*\(|alg['"]?\s*:\s*['"]none|(?:algorithms?['"]?\s*:|\b\w*alg\w*\s*=)\s*\[[^\]]*['"]none['"]|algorithms?['"]?\s*:\s*['"]none['"]|verify(?:_signature|_exp|_aud|_iss)?['"]?\s*:\s*(?:false|False)\b/i, 'JWT بلا تحقق توقيع', 'تحقق توقيع وخوارزمية وانتهاء دائماً، ارفض alg=none'],
+  // JWT موسع (2026-12-26، موضوع PortSwigger JWT): التوكن يخبر الخادم
+  // كيف يتحقق منه، فكل حقل ترويسة مدخل غير موثوق: jwk/x5c مفتاح
+  // المهاجم، jku/x5u عنوان مفتاحه، kid مسار/استعلام، وخلط HS مع
+  // RS/ES يجعل المفتاح العام سر HMAC. الإصلاح تثبيت خادمي كامل.
+  // تدقيق قنوات 2026-12-28: alias/متغير/دالة/كائن/قائمة سماح/خيارات
+  // (مفاتيح مقتبسة ومحسوبة، none غير أول القائمة، خيارات من التوكن
+  // نفسه، أسرار فارغة/عبر متغير، مكالمات متعددة الأسطر) — التمرير
+  // المخصص في auditCode يكمل ما لا تراه الأنماط سطراً سطراً.
+  // نسبة المصادر (تصحيح 2026-12-28): crit من RFC 7515 §4.1.11
+  // وb64 من RFC 7797 (وJWT لا يستخدم b64:false)؛ ignoreExpiration/
+  // ignoreNotBefore خيارا مكتبة jsonwebtoken لا مصطلحا RFC، ومبدؤهما
+  // RFC 7519 (لا قبول بعد exp ولا قبل nbf)؛ aud اختياري في RFC 7519
+  // §4.1.3 وإن حضر وجب مطابقة المستقبِل، وإلزامه دائماً سياسة محلية
+  // أشد، وهو إلزامي عند تعدد المستقبلين وفق RFC 8725 §3.9.
+  ['JWT', 'عالية', /\b\w*(?:header|hdr)\w*\s*(?:\.\s*(?:jwk|x5c)\b|\[\s*['"](?:jwk|x5c)['"]\s*\])|jwkToPem\s*\([^)]*\bjwk\b|\{[^}]*\b(?:jwk|x5c)\b[^}]*\}\s*=\s*\w*(?:header|decoded|token)\w*/i, 'مفتاح تحقق مضمّن في التوكن (jwk/x5c)', 'لا تثق بمفتاح داخل التوكن؛ مفاتيح تحقق خادمية بقائمة سماح فقط'],
+  ['JWT', 'عالية', /(fetch|axios(?:\.\w+)?|https?\.get|https?\.request|got|request)\s*\([^)]*\b(jku|x5u)\b|=\s*\w+\s*(?:\.\s*(?:jku|x5u)\b|\[\s*['"](?:jku|x5u)['"]\s*\])|=>\s*\w+\s*\.\s*(?:jku|x5u|jwk|x5c)\b|\b\w*(?:header|hdr)\w*\s*\[\s*['"][^'"]*['"]\s*\+/i, 'جلب/إسناد مفتاح تحقق من عنوان في التوكن (jku/x5u)', 'قائمة سماح مضيفين صارمة لـjku/x5u أو تجاهلهما؛ مفاتيح من مصدر موثوق فقط'],
+  ['JWT', 'عالية', /\b(?:readFileSync|readFile|createReadStream|openSync)\s*\([^)]*\b(?:kid|x5t)\b|\b(?:query|execute)\s*\([^)]*(?:\+|\$\{)[^)]*\b(?:kid|x5t)\b|\b(?:kid|x5t)\b[^;\n]*(?:\.\.|readFile)/i, 'kid/x5t يحدد مسار ملف/استعلام مفتاح', 'kid/x5t معرّف لقائمة مفاتيح خادمية مغلقة فقط، لا مسار ولا SQL'],
+  ['JWT', 'عالية', /\b(?:jwt|jsonwebtoken)\s*(?:\?\.|\.)\s*(?:sign|verify)\s*\(\s*(?:\{[^}]*\}|[A-Za-z_$][\w$]*|\[[^\]]*\]|['"`][^'"`]*['"`])\s*,\s*(?:['"`][^'"`]*['"`]|null|undefined)\b/i, 'سر توقيع JWT صريح في الكود', 'سر عشوائي ≥32 بايت من بيئة/خزنة، لا صريح ولا قصير قابل للتخمين دون اتصال'],
+  ['JWT', 'عالية', /\b(?:jwt|jsonwebtoken)\s*\.\s*verify\s*\([^)]*\b\w*[Pp]ublic[Kk]ey\w*\b[^)]*['"]HS\d+['"]/i, 'مفتاح عام كسر HMAC في تحقق HS', 'خوارزمية واحدة مثبّتة؛ لا HS بمفتاح عام (خلط خوارزميات)'],
+  ['JWT', 'عالية', /ignore(?:Expiration|NotBefore)['"]?\s*\]?\s*[:=]\s*(?:true|True)(?=\s*(?:[,}\]);]|$))/i, 'تجاهل انتهاء/بدء صلاحية JWT (خيار مكتبة)', 'ignoreExpiration/ignoreNotBefore خيارا jsonwebtoken لا مصطلح RFC؛ المبدأ RFC 7519: لا قبول بعد exp ولا قبل nbf، تسامح ساعة صغير فقط'],
+  ['JWT', 'متوسطة', /ignore(?:Expiration|NotBefore)['"]?\s*\]?\s*[:=]\s*[A-Za-z_$][\w$]*(?=\s*(?:[,}\]);]|$))/i, 'تجاهل انتهاء/بدء صلاحية JWT عبر متغير — تحقق قيمته', 'خيارا مكتبة jsonwebtoken؛ تحقق exp/nbf دائماً (RFC 7519) ولا علم متغير قد يصير true'],
+  ['JWT', 'عالية', /(?:algorithms?['"]?\s*:|\b\w*alg\w*\s*=)\s*\[[^\]]*(?:['"]HS\d+['"][^\]]*['"](?:(?:RS|ES|PS)\d+|EdDSA)['"]|['"](?:(?:RS|ES|PS)\d+|EdDSA)['"][^\]]*['"]HS\d+['"])/i, 'خلط خوارزمية متماثلة وغير متماثلة في تحقق واحد', 'خوارزمية واحدة مثبّتة خادمياً؛ لا HS وRS معاً (المفتاح العام يصير سر HMAC)'],
+  ['JWT', 'متوسطة', /\bcrit['"]?\s*:\s*\[|['"]crit['"]\s*\]\s*:|\bb64['"]?\s*:\s*false/i, 'امتداد crit/b64 في سياق JWT/JWS يحتاج فهماً صريحاً', 'crit RFC 7515 §4.1.11: ارفض أي امتداد غير مفهوم أو غير حاضر؛ b64 RFC 7797 وJWT لا يستخدم b64:false'],
+  ['JWT', 'متوسطة', /\bclockTolerance['"]?\s*:\s*\d{5,}\b|\bexpiresIn['"]?\s*:\s*(?:['"](?:[2-9]|\d{2,})y['"]|(?:[4-9]\d{7}|\d{9,})\b)/i, 'تسامح ساعة/عمر توكن مفرط', 'clockTolerance ثوانٍ قليلة وعمر قصير وإلغاء عند الخروج'],
   ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=]\s*['"`][A-Za-z0-9_\-./+=]{12,}['"`]/i, 'سر صريح في الكود', 'متغيرات بيئة/خزنة أسرار، وتدوير فوري إن تسرّب'],
   ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=][^;\n]*(\|\||\?\?)\s*['"`][A-Za-z0-9_\-./+=]{8,}['"`]/i, 'سر احتياطي صريح عند غياب البيئة', 'بلا احتياطي صريح: فشل مغلق عند غياب السر من البيئة/الخزنة'],
   ['Secrets', 'عالية', /(api[_-]?key|secret|password|token)\s*[:=]\s*['"`][^'"`\n]{2,}['"`]\s*\+/i, 'سر مبني بدمج نصوص صريحة', 'متغيرات بيئة/خزنة أسرار، الدمج لا يخفي السر'],
@@ -2853,12 +2879,14 @@ const AUDIT_RULES = [
   ['RateLimit', 'متوسطة', /(login|signin|reset-password|forgot)[^;\n]{0,80}(route|post|handler)/i, 'مسار دخول/استعادة — تحقق حد المحاولات', 'حد لكل حساب+IP، ردود وتوقيت موحدة ضد التعداد'],
 ];
 function auditCode(code) {
-  const lines = String(code || '').slice(0, 20000).split('\n');
+  const rawCode = String(code || '');
+  const lines = rawCode.slice(0, 20000).split('\n');
   const findings = [];
   // اقتطاع معلن لا صامت (2026-12-26): ما فوق سقف 50 يُعدّ ويُبلَّغ
   // في findings.overflow بدل أن يبدو العدد كاملاً وهو مقصوص.
   findings.overflow = 0;
   findings.taintCapped = false;
+  findings.truncated = rawCode.length > 20000;
   const seen = new Set();
   const add = (cat, sev, line, why, fix, snippet) => {
     const key = cat + ':' + line;
@@ -2869,10 +2897,96 @@ function auditCode(code) {
   };
   // مرشح حرفي شامل: كل قاعدة تشترط كلمة منه، فسطر بلا أيٍّ لا
   // يطابق قاعدة — تخطيه مطابق للنتائج ويقطع كلفة الأسطر الخاملة.
-  const LINE_KEY_RE = /(query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|passwd|jwt|alg|verify|api|secret|token|AKIA|PRIVATE KEY|Access-Control|origin|credentials|cookie|multer|upload|files|pickle|yaml|unserialize|DOMParser|XMLParser|parseXML|etree|redirect|Location|stack|role|isAdmin|admin|login|signin|reset-password|forgot)/i;
+  const isJwtRejectGuard = (text) => /if\s*\([^)]*\b(?:jwk|jku|x5c|x5u)\b[^)]*\)\s*(?:\{\s*)?(?:throw|return|reject)/.test(text);
+  // allowlist ظاهرة منفذة (2026-12-28): alias jku/x5u محروس بقائمة
+  // سماح على المتغير/التعبير نفسه قبل المصبّ (نفي+throw/return، أو
+  // إيجاب يحرس الجلب) لا يُدان عالياً؛ فحص بلا إنفاذ، أو على قيمة
+  // أخرى، أو بعد الجلب، لا يحرس. محتوى القائمة وثقتها غير مدققين.
+  const jwtNegGuardLine = new Map();
+  const jwtNegGuardsByLine = new Map();
+  const jwtPosGuards = [];
+  const jwtAliasVars = new Set();
+  for (const line of lines) {
+    const am = line.match(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=.*\b(?:jku|x5u)\b/)
+      || line.match(/(?:const|let|var)\s*\{[^}]*\b(?:jku|x5u)\s*:\s*([A-Za-z_$][\w$]*)/);
+    if (am) jwtAliasVars.add(am[1]);
+  }
+  const guardNames = (inner) => {
+    const names = new Set(inner.match(/[A-Za-z_$][\w$]*/g) || []);
+    for (const e of inner.match(/[A-Za-z_$][\w$]*\s*(?:\.\s*(?:jku|x5u)\b|\[\s*['"](?:jku|x5u)['"]\s*\])/g) || []) {
+      names.add(e.replace(/\s+/g, '').replace(/\[['"](jku|x5u)['"]\]/, '.$1'));
+    }
+    return names;
+  };
+  lines.forEach((line, i) => {
+    const neg = line.match(/if\s*\(\s*![^;\n]*\.(?:includes|has)\s*\((.*)\)\s*\)\s*(?:\{\s*)?(?:throw|return|reject\b)/)
+      || (/^\s*(?:throw|return|reject\b)/.test(lines[i + 1] || '')
+        ? line.match(/if\s*\(\s*![^;\n]*\.(?:includes|has)\s*\((.*)\)\s*\)\s*\{\s*$/) : null);
+    if (neg) {
+      const names = guardNames(neg[1]);
+      jwtNegGuardsByLine.set(i, names);
+      for (const n of names) {
+        if (!jwtNegGuardLine.has(n)) jwtNegGuardLine.set(n, i);
+      }
+      return;
+    }
+    const pos = line.match(/if\s*\(\s*(?!!)[^;\n]*\.(?:includes|has)\s*\((.*)\)\s*\)/);
+    if (pos) {
+      jwtPosGuards.push({ line: i, names: guardNames(pos[1]),
+        brace: /\{\s*$/.test(line) });
+    }
+  });
+  const isGuardedJwtLine = (line, i) => {
+    const fetchM = line.match(/\b(?:fetch|axios(?:\.\w+)?|https?\.(?:get|request)|got|request)\s*\(\s*([^,)]{1,80})/);
+    const ifIdx = line.search(/\bif\s*\(/);
+    const negNames = jwtNegGuardsByLine.get(i);
+    if (negNames && [...negNames].some((n) => jwtAliasVars.has(n)
+        || /\.(?:jku|x5u)$/.test(n))
+      && (!fetchM || (ifIdx >= 0 && ifIdx < line.indexOf(fetchM[0])))) {
+      return true; // سطر حارس على alias/حقل jku نفسه، لا حارس زائف
+    }
+    const assignM = line.match(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=.*\b(?:jku|x5u)\b/)
+      || line.match(/(?:const|let|var)\s*\{[^}]*\b(?:jku|x5u)\s*:\s*([A-Za-z_$][\w$]*)/);
+    if (assignM && (jwtNegGuardLine.has(assignM[1])
+      || jwtPosGuards.some((g) => g.names.has(assignM[1])))) return true;
+    if (!fetchM) return false;
+    const names = guardNames(fetchM[1]);
+    const reassigned = (n, from) => /^[A-Za-z_$][\w$]*$/.test(n)
+      && lines.slice(from + 1, i).some((l) =>
+        new RegExp('^\\s*' + n + '\\s*\\+?=(?!=)').test(l));
+    for (const n of names) {
+      const gl = jwtNegGuardLine.get(n);
+      if (gl !== undefined && !reassigned(n, gl) && (gl < i
+        || (gl === i && ifIdx >= 0 && ifIdx < line.indexOf(fetchM[0])))) {
+        return true;
+      }
+      for (const g of jwtPosGuards) {
+        if (!g.names.has(n)) continue;
+        if (g.line === i
+          && line.search(/\.(?:includes|has)\s*\(/) < line.indexOf(fetchM[0])) {
+          return true;
+        }
+        if (g.brace && !reassigned(n, g.line) && i > g.line && i <= g.line + 3
+          && !lines.slice(g.line + 1, i).some((l) => /^\s*\}/.test(l))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  // crit/b64 خارج سياق JWT/JWS (إعدادات تقارير/ترميز) ليست نتيجة:
+  // يشترط سياقاً قريباً (±4 أسطر) أو زوج crit+b64 معاً.
+  const critContextAt = (i) => {
+    const ctx = lines.slice(Math.max(0, i - 4), i + 5).join('\n');
+    return /\b(?:jwt|jws|jsonwebtoken|header|hdr|alg)\b/i.test(ctx)
+      || (/\bcrit\b/i.test(ctx) && /\bb64\b/i.test(ctx));
+  };
+  const LINE_KEY_RE = /(header|query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|passwd|jwt|jwk|jku|x5u|x5c|x5t|kid|alg|verify|crit|b64|clockTolerance|expiresIn|ignore(?:Expiration|NotBefore)|algorithms|audience|issuer|decodeJwt|api|secret|token|AKIA|PRIVATE KEY|Access-Control|origin|credentials|cookie|multer|upload|files|pickle|yaml|unserialize|DOMParser|XMLParser|parseXML|etree|redirect|Location|stack|role|isAdmin|admin|login|signin|reset-password|forgot)/i;
   for (let i = 0; i < lines.length; i++) {
     if (!LINE_KEY_RE.test(lines[i])) continue;
     for (const [cat, sev, re, why, fix] of AUDIT_RULES) {
+      if (cat === 'JWT' && why.startsWith('امتداد crit') && !critContextAt(i)) continue;
+      if (cat === 'JWT' && (why.startsWith('مفتاح تحقق مضمّن') || why.startsWith('جلب/إسناد')) && (isJwtRejectGuard(lines[i]) || isGuardedJwtLine(lines[i], i))) continue;
       if (re.test(lines[i])) add(cat, sev, i + 1, why, fix, lines[i]);
     }
   }
@@ -2881,13 +2995,20 @@ function auditCode(code) {
     'PathTraversal', 'SSRF', 'SSTI', 'Auth', 'JWT', 'Secrets', 'XSS']);
   // مرشح كلمات مفتاحية: كل قاعدة نافذة تشترط حرفياً منها، فنافذة
   // بلا أيٍّ لا تطابق شيئاً — تخطيها مطابق ويقطع كلفة الأسطر الخاملة.
-  const WINDOW_KEY_RE = /(query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|jwt|alg|verify|api|secret|token|AKIA|PRIVATE KEY)/i;
+  const WINDOW_KEY_RE = /(header|query|execute|exec|prepare|raw|SELECT|INSERT|UPDATE|DELETE|innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|href|src|\.html|v-html|spawn|popen|system|shell_exec|eval|Function|setTimeout|readFile|createReadStream|sendFile|open|fetch|axios|https?\.|request|urlopen|got|render_template|Template|compile|md5|sha1|sha256|sha512|createHash|Math\.random|password|jwt|jwk|jku|x5u|x5c|x5t|kid|alg|verify|crit|b64|clockTolerance|expiresIn|ignore(?:Expiration|NotBefore)|algorithms|audience|issuer|decodeJwt|api|secret|token|AKIA|PRIVATE KEY)/i;
   for (let i = 0; i + 1 < lines.length; i++) {
     const window = lines.slice(i, i + 3).join(' ');
     if (!WINDOW_KEY_RE.test(window)) continue;
     for (const [cat, sev, re, why, fix] of AUDIT_RULES) {
       if (!WINDOW_CATS.has(cat)) continue;
       if (findings.some((f) => f.cat === cat && f.line >= i + 1 && f.line <= i + 3)) continue;
+      if (cat === 'JWT' && why.startsWith('امتداد crit')
+        && ![i, i + 1, i + 2].some((j) => critContextAt(j))) continue;
+      if (cat === 'JWT' && (why.startsWith('مفتاح تحقق مضمّن') || why.startsWith('جلب/إسناد'))
+        && (isJwtRejectGuard(window)
+          || ([i, i + 1, i + 2].some((j) => lines[j] !== undefined && re.test(lines[j]))
+            && [i, i + 1, i + 2].filter((j) => lines[j] !== undefined && re.test(lines[j]))
+              .every((j) => isJwtRejectGuard(lines[j]) || isGuardedJwtLine(lines[j], j))))) continue;
       if (re.test(window)) add(cat, sev, i + 1, why, fix, lines[i]);
     }
   }
@@ -3008,6 +3129,267 @@ function auditCode(code) {
       }
     }
   });
+
+  // تمرير JWT مخصص (2026-12-28): ما لا تراه أنماط السطر الواحد —
+  // أسماء مستعارة للوحدة/الدالة، خيارات عبر متغير أو متعددة الأسطر،
+  // قائمة سماح عبر متغير، وخيارات مصدرها التوكن نفسه (alg/aud/iss).
+  // خيارات مجهولة المصدر (متغير غير محلول/دالة/انتشار/مستوردة):
+  // نتيجة متوسطة واحدة «غير مثبت» لا صمت ولا إدانة عالية — التثبيت
+  // غير قابل للإثبات من الكود المفحوص. وسيط ردّ معروف التعريف
+  // يُعامل بلا خيارات. none الصريح يمسكه النمط أعلاه أيضاً.
+  const jwtText = lines.join('\n');
+  if (/jwt|jsonwebtoken|decodeJwt|header|jku|x5u|jwk|x5c|\bkid\b/i.test(jwtText)) {
+    const lineOf = (idx) => jwtText.slice(0, idx).split('\n').length;
+    const resolveVar = (name) => {
+      const m = jwtText.match(new RegExp(
+        '(?:const|let|var)\\s+' + name + '\\s*=\\s*([^;\\n]{1,600})'));
+      return m ? m[1] : null;
+    };
+    // كائن/مصفوفة متعددة الأسطر أو سلسلة alias: const opts={...\n...}
+    // كان resolveVar يقطع عند أول سطر فيبدو بلا خوارزمية/aud.
+    const resolveBalancedVar = (name, depth = 0) => {
+      if (depth > 3) return null;
+      const m = jwtText.match(new RegExp(
+        '(?:const|let|var)\\s+' + name + '\\s*=\\s*'));
+      if (!m) return null;
+      const rest = jwtText.slice(m.index + m[0].length,
+        m.index + m[0].length + 2000);
+      const idm = rest.match(/^([A-Za-z_$][\w$]*)\s*;/);
+      if (idm) return resolveBalancedVar(idm[1], depth + 1);
+      const open = rest[0];
+      if (open !== '{' && open !== '[') return null;
+      const close = open === '{' ? '}' : ']';
+      let d = 0; let quote = null;
+      for (let i = 0; i < rest.length; i++) {
+        const ch = rest[i];
+        if (quote) {
+          if (ch === '\\') i++;
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+        if (ch === open) d++;
+        if (ch === close) { d--; if (d === 0) return rest.slice(0, i + 1); }
+      }
+      return null;
+    };
+    const isCallbackVar = (name) => {
+      if (new RegExp('function\\s+' + name + '\\s*\\(').test(jwtText)) {
+        return true;
+      }
+      const r = resolveVar(name);
+      return !!r && (/^\s*(?:\(|function\b)/.test(r) || r.includes('=>'));
+    };
+    const modAliases = new Set(['jwt', 'jsonwebtoken']);
+    const fnAliases = {};
+    let am;
+    const modRe = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:require\(\s*['"](?:jsonwebtoken|jwt)['"]\s*\)|jwt|jsonwebtoken)\s*;/g;
+    while ((am = modRe.exec(jwtText)) !== null) modAliases.add(am[1]);
+    const importRe = /import\s+([A-Za-z_$][\w$]*)\s+from\s+['"](?:jsonwebtoken|jwt)['"]/g;
+    while ((am = importRe.exec(jwtText)) !== null) modAliases.add(am[1]);
+    const destRe = /(?:const|let|var)\s*\{([^}]{1,200})\}\s*=\s*(?:(?:await\s+)?(?:require|import)\(\s*['"](?:jsonwebtoken|jwt)['"]\s*\)|([A-Za-z_$][\w$]*))/g;
+    const importDestRe = /import\s*\{([^}]{1,200})\}\s*from\s+['"](?:jsonwebtoken|jwt)['"]/g;
+    const addFnAliases = (body) => {
+      for (const part of body.split(',')) {
+        const kv = part.split(/\s+as\s+|:/).map((x) => x.trim());
+        if (['verify', 'sign', 'decode'].includes(kv[0])
+          && /^[A-Za-z_$][\w$]*$/.test(kv[1] || kv[0])) {
+          fnAliases[kv[1] || kv[0]] = kv[0];
+        }
+      }
+    };
+    while ((am = destRe.exec(jwtText)) !== null) {
+      if (!am[2] || modAliases.has(am[2])) addFnAliases(am[1]);
+    }
+    while ((am = importDestRe.exec(jwtText)) !== null) addFnAliases(am[1]);
+    const memberRe = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*\.\s*(verify|sign|decode)\s*;/g;
+    while ((am = memberRe.exec(jwtText)) !== null) {
+      if (modAliases.has(am[2])) fnAliases[am[1]] = am[3];
+    }
+    const noneVars = new Set();
+    const weakSecretVars = new Set();
+    const litRe = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(['"`])([^'"`]*)\2/g;
+    while ((am = litRe.exec(jwtText)) !== null) {
+      if (am[3].toLowerCase() === 'none') noneVars.add(am[1]);
+      if (/secret|signing/i.test(am[1])) weakSecretVars.add(am[1]);
+    }
+    const jwtVars = new Set();
+    const jwtVarFields = new Map();
+    const fieldDestRe = /(?:const|let|var)\s*\{([^}]{1,200})\}\s*=\s*([^;\n]{1,120})/g;
+    while ((am = fieldDestRe.exec(jwtText)) !== null) {
+      if (!/header|decoded|token/i.test(am[2])) continue;
+      for (const part of am[1].split(',')) {
+        const kv = part.split(':').map((x) => x.trim().split('=')[0].trim());
+        if (['jku', 'x5u', 'kid', 'x5t', 'jwk', 'x5c', 'alg', 'aud', 'iss'].includes(kv[0])) {
+          jwtVars.add(kv[1] || kv[0]);
+          jwtVarFields.set(kv[1] || kv[0], kv[0]);
+        }
+      }
+    }
+    const fieldAssignRe = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*(?:\s*\.\s*(?:header|decoded|token))?\s*(?:\.\s*(jku|x5u|kid|x5t|jwk|x5c|alg|aud|iss)\b|\[\s*['"](jku|x5u|kid|x5t|jwk|x5c|alg|aud|iss)['"]\s*\])/g;
+    while ((am = fieldAssignRe.exec(jwtText)) !== null) {
+      jwtVars.add(am[1]);
+      jwtVarFields.set(am[1], am[2] || am[3]);
+    }
+    const headerAliases = new Set();
+    const hRe = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\s*\.\s*header\s*;/g;
+    while ((am = hRe.exec(jwtText)) !== null) headerAliases.add(am[1]);
+    lines.forEach((line, i) => {
+      if (isJwtRejectGuard(line)) return;
+      const guardedLine = isGuardedJwtLine(line, i);
+      for (const v of jwtVars) {
+        if (guardedLine && ['jku', 'x5u'].includes(jwtVarFields.get(v))) {
+          continue;
+        }
+        if (new RegExp('\\b(?:fetch|axios(?:\\.\\w+)?|https?\\.get|readFileSync|readFile|createReadStream|query|execute|jwkToPem|certToKey|useKey)\\s*\\([^)]*\\b' + v + '\\b').test(line)) {
+          add('JWT', 'عالية', i + 1, 'حقل ترويسة JWT يصل لمصبّ عبر متغير (jku/x5u/kid/jwk/x5c)', 'قائمة سماح خادمية مغلقة؛ لا مفتاح/عنوان/مسار من التوكن', line);
+        }
+      }
+      for (const h of headerAliases) {
+        if (guardedLine) continue;
+        if (new RegExp('\\b' + h + '\\s*(?:\\.\\s*(?:jwk|x5c|jku|x5u)\\b|\\[\\s*[\'"](?:jwk|x5c|jku|x5u)[\'"]\\s*\\])').test(line)) {
+          add('JWT', 'عالية', i + 1, 'مفتاح/عنوان تحقق من ترويسة التوكن عبر اسم مستعار', 'لا تثق بمفتاح/عنوان داخل التوكن؛ مفاتيح خادمية بقائمة سماح', line);
+        }
+      }
+    });
+    const splitArgs = (text) => {
+      const args = [];
+      let depth = 0; let cur = ''; let quote = null;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quote) {
+          cur += ch;
+          if (ch === '\\') { cur += text[i + 1] || ''; i++; }
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; cur += ch; continue; }
+        if ('([{'.includes(ch)) depth++;
+        if (')]}'.includes(ch)) depth--;
+        if (ch === ',' && depth === 0) { args.push(cur); cur = ''; continue; }
+        cur += ch;
+      }
+      if (cur.trim()) args.push(cur);
+      return args;
+    };
+    const mods = [...modAliases].join('|');
+    const fns = Object.keys(fnAliases);
+    const callRe = new RegExp(
+      '\\b(?:' + mods + ')\\s*(?:\\?\\.|\\.)\\s*(verify|sign|decode)\\s*\\('
+      + '|\\b(?:' + mods + ')\\s*\\[\\s*[\'"](verify|sign|decode)[\'"]\\s*\\]\\s*\\('
+      + (fns.length ? '|\\b(' + fns.join('|') + ')\\s*\\(' : ''), 'g');
+    let cm;
+    while ((cm = callRe.exec(jwtText)) !== null) {
+      const kind = cm[1] || cm[2] || fnAliases[cm[3]];
+      const openIdx = cm.index + cm[0].length - 1;
+      let depth = 0; let quote = null; let endIdx = -1;
+      for (let i = openIdx; i < Math.min(jwtText.length, openIdx + 2000); i++) {
+        const ch = jwtText[i];
+        if (quote) {
+          if (ch === '\\') i++;
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+        if (ch === '(') depth++;
+        if (ch === ')') { depth--; if (depth === 0) { endIdx = i; break; } }
+      }
+      if (endIdx < 0) continue;
+      const lineNo = lineOf(cm.index);
+      const lineText = lines[lineNo - 1] || '';
+      const args = splitArgs(jwtText.slice(openIdx + 1, endIdx));
+      if (kind === 'decode') {
+        add('JWT', 'عالية', lineNo, 'JWT بلا تحقق توقيع (فك ترميز فقط)', 'تحقق توقيع وخوارزمية وانتهاء دائماً، ارفض alg=none', lineText);
+        continue;
+      }
+      const secretArg = (args[1] || '').trim();
+      if (/^(['"`][\s\S]*['"`]|null|undefined)$/.test(secretArg)
+        || weakSecretVars.has(secretArg)) {
+        add('JWT', 'عالية', lineNo, 'سر توقيع JWT صريح في الكود', 'سر عشوائي ≥32 بايت من بيئة/خزنة، لا صريح ولا قصير قابل للتخمين دون اتصال', lineText);
+      }
+      let optsText = null;
+      const optsArg = args[2] ? args[2].trim() : null;
+      if (!optsArg) optsText = '';
+      else if (optsArg.startsWith('{')) optsText = optsArg;
+      else if (optsArg.startsWith('(') || optsArg.includes('=>')
+        || optsArg.startsWith('function')) optsText = ''; // ردّ مضمّن
+      else if (/^(?:null|undefined)$/.test(optsArg)) optsText = '';
+      else if (/^[A-Za-z_$][\w$]*$/.test(optsArg)) {
+        const resolved = resolveBalancedVar(optsArg);
+        if (resolved && resolved.trim().startsWith('{')) optsText = resolved;
+        else if (isCallbackVar(optsArg)) optsText = ''; // ردّ معروف
+      }
+      if (optsText === null) {
+        // خيارات مجهولة المصدر: متوسطة «غير مثبت» لا صمت.
+        if (kind === 'verify') {
+          add('JWT', 'متوسطة', lineNo, 'خيارات تحقق JWT مجهولة المصدر — تثبيت الخوارزمية/aud/iss غير مثبت', 'أظهر الخيارات في الكود المفحوص أو وثّق مصدرها؛ algorithms/audience/issuer مثبّتة خادمياً وaud إلزامي عند تعدد المستقبلين', lineText);
+        } else {
+          add('JWT', 'متوسطة', lineNo, 'خيارات إصدار JWT مجهولة المصدر — الانتهاء غير مثبت', 'أظهر الخيارات في الكود المفحوص أو وثّق مصدرها؛ exp قصير دائماً', lineText);
+        }
+        continue;
+      }
+      const spreadUnknown = /\.\.\./.test(optsText);
+      const keyValue = (text, key) => {
+        const m = text.match(new RegExp(
+          key + "['\"]?\\s*\\]?\\s*:\\s*([^,}]{1,200})"));
+        return m ? m[1].trim() : null;
+      };
+      if (kind === 'verify') {
+        const algVal = keyValue(optsText, 'algorithms?');
+        const audPre = keyValue(optsText, 'audience');
+        const issPre = keyValue(optsText, 'issuer');
+        if (spreadUnknown
+          && (algVal === null || audPre === null || issPre === null)) {
+          add('JWT', 'متوسطة', lineNo, 'خيارات تحقق JWT مجهولة المصدر — تثبيت الخوارزمية/aud/iss غير مثبت', 'أظهر الخيارات المنتشرة في الكود المفحوص أو وثّق مصدرها؛ algorithms/audience/issuer مثبّتة خادمياً وaud إلزامي عند تعدد المستقبلين', lineText);
+        }
+        if (algVal === null) {
+          if (!spreadUnknown) {
+            add('JWT', 'متوسطة', lineNo, 'تحقق JWT بلا تثبيت خوارزمية صريح', 'algorithms بقائمة سماح خادمية واحدة + aud/iss وفق السياسة المحلية وexp', lineText);
+          }
+        } else {
+          const algIds = algVal.match(/[A-Za-z_$][\w$]*/g) || [];
+          const resolvedAlg = algIds.map((id) => resolveBalancedVar(id) || resolveVar(id) || '').join(' ');
+          const algText = (algVal + ' ' + resolvedAlg).replace(
+            /\\u([0-9a-fA-F]{4})/g,
+            (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+          if (/\b(?:header|decoded|token)\b[^,}]*\balg\b/.test(algVal)
+            || algIds.some((id) => jwtVars.has(id) || noneVars.has(id))
+            || /['"]none['"]/i.test(algText)
+            || (/['"]HS\d+['"]/.test(algText)
+              && /['"](?:(?:RS|ES|PS)\d+|EdDSA)['"]/.test(algText))) {
+            add('JWT', 'عالية', lineNo, 'خوارزمية تحقق JWT من التوكن/قائمة غير آمنة عبر متغير', 'خوارزمية واحدة مثبّتة خادمياً؛ لا alg من الترويسة ولا none ولا خلط HS بغير متماثلة', lineText);
+          }
+          if (/publickey/i.test(secretArg) && /['"]HS\d+['"]/.test(algVal + resolvedAlg)) {
+            add('JWT', 'عالية', lineNo, 'مفتاح عام كسر HMAC في تحقق HS', 'خوارزمية واحدة مثبّتة؛ لا HS بمفتاح عام (خلط خوارزميات)', lineText);
+          }
+        }
+        const audVal = keyValue(optsText, 'audience');
+        const issVal = keyValue(optsText, 'issuer');
+        if ((audVal && (/\b(?:header|decoded|token|payload|claims)\b[^,}]*\baud\b/.test(audVal)
+              || (audVal.match(/[A-Za-z_$][\w$]*/g) || []).some((id) => jwtVars.has(id))))
+          || (issVal && (/\b(?:header|decoded|token|payload|claims)\b[^,}]*\biss\b/.test(issVal)
+              || (issVal.match(/[A-Za-z_$][\w$]*/g) || []).some((id) => jwtVars.has(id))))) {
+          add('JWT', 'عالية', lineNo, 'aud/iss تحقق JWT من التوكن نفسه (تحقق دائري)', 'audience للمستقبِل المقصود وissuer مربوط بالمفاتيح، مثبّتان خادمياً', lineText);
+        } else if ((audVal === null || issVal === null) && !spreadUnknown) {
+          add('JWT', 'متوسطة', lineNo, 'تحقق JWT بلا aud/iss كاملين (سياسة محلية أشد)', 'aud مثبّت خادمياً: إلزامي عند تعدد المستقبلين (RFC 8725 §3.9) وإن حضر وجب مطابقة المستقبِل (RFC 7519 §4.1.3) وغيابه وحده ليس مخالفة RFC؛ iss مربوط بالمفاتيح — أو وثّق الغياب', lineText);
+        }
+      } else {
+        let payloadText = (args[0] || '').trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(payloadText)) {
+          payloadText = resolveBalancedVar(payloadText)
+            || resolveVar(payloadText) || payloadText;
+        }
+        const hasExp = /expiresIn/.test(optsText)
+          || /['"]?exp['"]?\s*:/.test(optsText)
+          || /['"]?exp['"]?\s*:/.test(payloadText);
+        if (!hasExp && spreadUnknown) {
+          add('JWT', 'متوسطة', lineNo, 'خيارات إصدار JWT مجهولة المصدر — الانتهاء غير مثبت', 'أظهر الخيارات المنتشرة في الكود المفحوص أو وثّق مصدرها؛ exp قصير دائماً', lineText);
+        } else if (!hasExp) {
+          add('JWT', 'متوسطة', lineNo, 'إصدار JWT بلا انتهاء ظاهر', 'exp قصير دائماً وaud للمستقبِل المقصود عند تعدد المستقبلين وإمكان إلغاء', lineText);
+        }
+      }
+    }
+  }
   findings.sort((a, b) => a.line - b.line);
   return findings;
 }
@@ -3044,8 +3426,10 @@ async function toolCodeAudit(env, userId, args) {
   if (env.ROUKS_DB) {
     try {
       await ensureSchema(env);
-      const fullSummary = (overflowNote + taintNote).trim()
-        ? (overflowNote + taintNote).trim() + '\n' + summary
+      const truncNote = findings.truncated
+        ? `\nتحذير اقتطاع: فُحص أول 20000 حرف فقط من ${code.length} — الباقي غير مفحوص.` : '';
+      const fullSummary = (overflowNote + taintNote + truncNote).trim()
+        ? (overflowNote + taintNote + truncNote).trim() + '\n' + summary
         : summary;
       const stored = fullSummary.length > 4000
         ? fullSummary.slice(0, 4000) + '\n…(اقتُطع نص النتائج في السجل عند 4000 حرف؛ العدد الكامل في finding_count)'
@@ -4247,7 +4631,7 @@ async function sendPushToAll(env, payload, onlyUserId = null) {
   return result;
 }
 // تحقق اشتراك وارد: https عام فقط، مفاتيح بأطوال قياسية، سقوف عدد.
-async function savePushSubscription(env, userId, sub) {
+async function savePushSubscription(env, userId, sub, allowReassign = false) {
   if (!sub || typeof sub !== 'object') return { error: 'invalid subscription' };
   const endpoint = argText(sub.endpoint).trim();
   if (!endpoint || endpoint.length > 1000) return { error: 'invalid endpoint' };
@@ -4273,8 +4657,13 @@ async function savePushSubscription(env, userId, sub) {
   const db = env.ROUKS_DB;
   const hash = await sha256Hex(endpoint);
   const existing = await db.prepare(
-    'SELECT id FROM push_subscriptions WHERE endpoint_hash = ?'
+    'SELECT id, user_id FROM push_subscriptions WHERE endpoint_hash = ?'
   ).bind(hash).first();
+  // حد ملكية (2026-12-28): رمز جهاز لا يسرق اشتراك مستخدم آخر بإعادة
+  // تسجيل endpoint نفسه بمفاتيحه؛ الرئيسي وحده يعيد الإسناد.
+  if (existing && existing.user_id !== userId && !allowReassign) {
+    return { error: 'subscription belongs to another user' };
+  }
   if (!existing) {
     const mine = await db.prepare(
       'SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ?'
@@ -4292,8 +4681,15 @@ async function savePushSubscription(env, userId, sub) {
   await db.prepare(
     'INSERT INTO push_subscriptions (user_id, endpoint_hash, endpoint, p256dh, auth, created_at) '
     + 'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint_hash) DO UPDATE SET '
-    + 'user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, fail_count = 0'
-  ).bind(userId, hash, endpoint, p256dh, auth, Date.now()).run();
+    + 'user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, fail_count = 0 '
+    + 'WHERE ? = 1 OR push_subscriptions.user_id = excluded.user_id'
+  ).bind(userId, hash, endpoint, p256dh, auth, Date.now(), allowReassign ? 1 : 0).run();
+  const owner = await db.prepare(
+    'SELECT user_id FROM push_subscriptions WHERE endpoint_hash = ?'
+  ).bind(hash).first();
+  if (!owner || owner.user_id !== userId) {
+    return { error: 'subscription belongs to another user' };
+  }
   return { ok: true };
 }
 
@@ -4359,7 +4755,7 @@ async function handleApi(request, env, url, ctx) {
     const body = await readJsonBody(request, BRIDGE_BODY_MAX_CHARS);
     if (!body) return bridgeJson({ error: 'invalid body' }, 400);
     const userId = mediaUserId(auth, body);
-    const saved = await savePushSubscription(env, userId, body.subscription);
+    const saved = await savePushSubscription(env, userId, body.subscription, !!auth.master);
     if (saved.error) return bridgeJson({ error: saved.error }, 400);
     return bridgeJson({ ok: true });
   }
@@ -4370,15 +4766,26 @@ async function handleApi(request, env, url, ctx) {
       return bridgeJson({ error: 'invalid endpoint' }, 400);
     }
     const hash = await sha256Hex(endpoint);
-    const r = await env.ROUKS_DB.prepare(
-      'DELETE FROM push_subscriptions WHERE endpoint_hash = ?'
-    ).bind(hash).run();
+    // حد ملكية: رمز الجهاز يحذف اشتراكه وحده؛ الرئيسي يحذف ما حدده
+    // user_id إن أُرسل، وإلا أي اشتراك (صلاحيته الكاملة أصلاً).
+    const scopeUser = auth.userId || parseUserId(body && body.user_id);
+    const r = scopeUser
+      ? await env.ROUKS_DB.prepare(
+        'DELETE FROM push_subscriptions WHERE endpoint_hash = ? AND user_id = ?'
+      ).bind(hash, scopeUser).run()
+      : await env.ROUKS_DB.prepare(
+        'DELETE FROM push_subscriptions WHERE endpoint_hash = ?'
+      ).bind(hash).run();
     return bridgeJson({ ok: true, removed: (r && r.meta && r.meta.changes) || 0 });
   }
   if (request.method === 'GET' && path === '/api/push/status') {
-    const row = await env.ROUKS_DB.prepare(
-      'SELECT COUNT(*) AS c FROM push_subscriptions'
-    ).first().catch(() => null);
+    const row = auth.userId
+      ? await env.ROUKS_DB.prepare(
+        'SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ?'
+      ).bind(auth.userId).first().catch(() => null)
+      : await env.ROUKS_DB.prepare(
+        'SELECT COUNT(*) AS c FROM push_subscriptions'
+      ).first().catch(() => null);
     return bridgeJson({
       configured: !!vapidKeys(env),
       subscriptions: row ? row.c : 0,
